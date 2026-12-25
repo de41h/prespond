@@ -10,7 +10,6 @@
 | Grading | Sarvam Prism | Decides the final price and which tactics were used |
 | Feedback | Sarvam 105B | Explains the result and suggests what to say next time |
 | Database | Neon Postgres, through Tortoise ORM | Stores attempts and grades |
-| Cache | Upstash Redis | Limits calls so the credits don't run out |
 | Hosting | Vercel | Frontend and backend |
 
 ## Flow
