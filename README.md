@@ -8,7 +8,7 @@ Made for the Sarvam Year-End Hackathon. Early days: only the backend skeleton ru
 
 ## Built with
 
-Sarvam (Samvaad, Prism and 105B), Astro, Svelte, FastAPI, Neon, Upstash and Vercel.
+Sarvam (Samvaad, Prism and 105B), Astro, Svelte, FastAPI, Neon and Vercel.
 
 ## Run the backend
 
