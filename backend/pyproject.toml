@@ -1,0 +1,24 @@
+[project]
+name = "cheapskate-backend"
+version = "0.1.0"
+requires-python = ">=3.15"
+dependencies = [
+    "fastapi>=0.168.4",
+    "pydantic-settings>=2.16.4",
+    "tortoise-orm[asyncpg]>=1.2.0",
+]
+
+[tool.tortoise]
+tortoise_orm = "settings.TORTOISE_ORM"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "uvicorn>=0.58.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+python_files = ["*.test.py"]
+addopts = "--import-mode=importlib"  # dots in file names break the default import mode
