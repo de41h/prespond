@@ -4,11 +4,26 @@
 
 Bargain by voice with an AI seller, then see the price you got, the lowest they would have accepted, and how to do better next time.
 
-Made for the Sarvam Year-End Hackathon. Still being planned, so there's nothing to run yet.
+Made for the Sarvam Year-End Hackathon. Early days: only the backend skeleton runs so far.
 
 ## Built with
 
 Sarvam (Samvaad, Prism and 105B), Astro, Svelte, FastAPI, Neon, Upstash and Vercel.
+
+## Run the backend
+
+You need [uv](https://docs.astral.sh/uv/) and a Postgres database.
+
+```bash
+cd backend
+cp .env.example .env   # then set DATABASE_URL
+uv run tortoise migrate
+uv run uvicorn main:app --reload
+```
+
+Then open http://localhost:8000/api/health.
+
+After changing `models.py`, run `uv run tortoise makemigrations` and `uv run tortoise migrate`.
 
 ## Docs
 
