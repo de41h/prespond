@@ -11,8 +11,8 @@ Cheapskate is a voice app for practising bargaining with an AI seller.
 ## Folders
 
 - `frontend/`: Astro and Svelte
-- `backend/`: FastAPI
-- `data/`: seller scenarios as JSON
+- `backend/`: FastAPI, with Tortoise ORM
+- `backend/data/`: seller scenarios as JSON
 
 ## Guidelines
 
