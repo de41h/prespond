@@ -21,7 +21,7 @@ uv run uvicorn main:app --reload
 
 Then open http://localhost:8000/api/health.
 
-After changing `models.py`, run `uv run tortoise makemigrations` and `uv run tortoise migrate`.
+After changing `models/`, run `uv run tortoise makemigrations` and `uv run tortoise migrate`.
 
 ## Docs
 
