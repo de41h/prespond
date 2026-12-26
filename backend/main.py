@@ -4,13 +4,15 @@ from fastapi import APIRouter, FastAPI
 from starlette.middleware.sessions import SessionMiddleware
 from tortoise.contrib.fastapi import RegisterTortoise
 
+from handlers.scenarios import load_data
 from settings import TORTOISE_ORM, settings
-from views import attempts, auth, health
+from views import attempts, auth, health, scenarios
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     async with RegisterTortoise(app, config=TORTOISE_ORM):
+        await load_data()
         yield
 
 
@@ -21,14 +23,30 @@ app.add_middleware(
     https_only=True
 )
 
+auth_router = APIRouter(prefix="/auth", tags=["auth"])
+auth_router.add_api_route("/google", auth.google_login, methods=["GET"])
+auth_router.add_api_route("/google/callback", auth.google_callback, methods=["GET"])
+auth_router.add_api_route("/me", auth.me, methods=["GET"])
+auth_router.add_api_route("/logout", auth.logout, methods=["POST"], status_code=204)
+
+scenario_router = APIRouter(prefix="/scenarios", tags=["scenarios"])
+scenario_router.add_api_route("", scenarios.list_scenarios, methods=["GET"])
+scenario_router.add_api_route("", scenarios.create_scenario, methods=["POST"], status_code=201)
+scenario_router.add_api_route("/{slug}", scenarios.get_scenario, methods=["GET"])
+scenario_router.add_api_route("/{slug}", scenarios.edit_scenario, methods=["PUT"], status_code=204)
+scenario_router.add_api_route("/{slug}", scenarios.delete_scenario, methods=["DELETE"], status_code=204)
+
+attempt_router = APIRouter(prefix="/attempts", tags=["attempts"])
+attempt_router.add_api_route("", attempts.list_attempts, methods=["GET"])
+attempt_router.add_api_route("", attempts.create_attempt, methods=["POST"], status_code=201)
+attempt_router.add_api_route("/{attempt_id}", attempts.get_attempt, methods=["GET"])
+attempt_router.add_api_route("/{attempt_id}/grade", attempts.grade_attempt, methods=["POST"])
+attempt_router.add_api_websocket_route("/{attempt_id}/call", attempts.take_call)
+
 router = APIRouter(prefix="/api")
 router.add_api_route("/health", health.health, methods=["GET"])
-router.add_api_route("/auth/google", auth.google_login, methods=["GET"])
-router.add_api_route("/auth/google/callback", auth.google_callback, methods=["GET"])
-router.add_api_route("/auth/me", auth.me, methods=["GET"])
-router.add_api_route("/auth/logout", auth.logout, methods=["POST"], status_code=204)
-router.add_api_route("/attempts", attempts.list_attempts, methods=["GET"])
-router.add_api_route("/attempts", attempts.create_attempt, methods=["POST"], status_code=201)
-router.add_api_route("/attempts/{attempt_id}", attempts.get_attempt, methods=["GET"])
+router.include_router(auth_router)
+router.include_router(scenario_router)
+router.include_router(attempt_router)
 
 app.include_router(router)
