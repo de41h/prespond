@@ -7,7 +7,6 @@ dependencies = [
     "fastapi>=0.168.4",
     "httpx2>=2.18.2",
     "itsdangerous>=2.2.0",
-    # Not pipecat-ai[sarvam], which pins a sarvamai too old for Prism.
     "pipecat-ai>=1.18",
     "pydantic-settings>=2.16.4",
     "sarvamai>=0.1.52",
@@ -28,3 +27,4 @@ pythonpath = ["."]
 testpaths = ["tests"]
 python_files = ["*.test.py"]
 addopts = "--import-mode=importlib"
+anyio_mode = "auto"
