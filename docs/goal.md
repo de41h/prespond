@@ -1,7 +1,17 @@
 # Goal
 
-**Practise the negotiation before you pay.**
+**Practise taking the emergency call.**
 
-A web app where you bargain by voice with an AI seller, in the language you'd use in real life. When the call ends, you see the price you got, the lowest price the seller would have accepted, and how to do better next time.
+- You are the 112 operator, and AI plays a panicking caller.
+- You calm them down, find out where they are and what happened, and send the right help.
+- You then see what you got right, what you missed and what to ask next time.
+- It is for new call takers, volunteers and anyone who wants to stay calm under pressure.
+- It covers many kinds of emergency, and you aren't told which one is coming.
+- It works in English and the major Indian languages.
 
-It is for anyone who pays more than they need to because bargaining feels awkward or they don't know what to say.
+## Safety
+
+- It is only practice, never connects to 112, and always shows how to reach the real 112.
+- It gives and grades medical advice, using only proven, published guidance.
+- It doesn't replace official operator training.
+- Emergency numbers are real, but scenarios, callers and addresses are made up.

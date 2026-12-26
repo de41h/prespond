@@ -16,7 +16,8 @@ Prespond is a voice app for practising being a 112 operator: you answer a call f
 - Keep it simple. This is a five-day hackathon project.
 - Keep API keys in the backend, and never commit them.
 - Prism grades the call, 105B writes the feedback, and code calculates the score.
-- Never let a model give medical advice, in the call or the feedback.
+- Medical advice and its grading must come from published guidance. Never let a model make it up.
+- Use real emergency numbers, but make up scenarios, callers and addresses.
 - Check the [Sarvam docs](https://docs.sarvam.ai/llms.txt) instead of guessing how an API works.
 - Go easy on live calls, since credits are limited.
 - Update the docs when the design changes.
