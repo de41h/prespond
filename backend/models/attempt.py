@@ -40,6 +40,8 @@ class Attempt(UUIDTimestampedModel):
     feedback = fields.JSONField(field_type=Feedback, null=True)
     duration = fields.DurationField(null=True)
     started_at = fields.DatetimeField(null=True)
+    ended_at = fields.DateTimeField(null=True)
+    grading_at = fields.DatetimeField(null=True)
     graded_at = fields.DatetimeField(null=True)
 
     class Meta(UUIDTimestampedModel.Meta):
