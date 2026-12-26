@@ -1,7 +1,3 @@
-import os
-
-os.environ.setdefault("DATABASE_URL", "postgresql://localhost/test")
-
 from settings import tortoise_url
 
 
