@@ -6,7 +6,7 @@ You are the 112 operator. Answer a call from a panicking AI caller in your langu
 
 This is practice only. It never connects to 112 and doesn't replace official operator training. In a real emergency in India, call 112.
 
-Made for the Sarvam Year-End Hackathon with Sarvam (Samvaad, Translate, Prism and 105B), Astro, Svelte, FastAPI, Neon and Vercel. Only the backend skeleton runs so far.
+Made for the Sarvam Year-End Hackathon with Sarvam (Saaras, Bulbul, Translate, Prism and 105B), Pipecat, Astro, Svelte, FastAPI, Neon and Vercel. Only the backend runs so far.
 
 ## Run the backend
 

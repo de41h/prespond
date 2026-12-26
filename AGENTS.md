@@ -10,6 +10,7 @@ Prespond is a voice app for practising being a 112 operator: you answer a call f
 - `frontend/`: Astro and Svelte
 - `backend/`: FastAPI, with Tortoise ORM
 - `backend/data/`: emergency scenes as JSON
+- `backend/pipe/`: the AI caller, built with Pipecat
 
 ## Guidelines
 
