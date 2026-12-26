@@ -1,69 +1,139 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
 
 import pytest
 from fastapi import HTTPException
 
-from calls import claim_call
-from models import Attempt, Scenario, User
+from handlers.calls import MAX_CALL, MIN_CALL, claim_call
+from models import Attempt
 from settings import settings
 
-SCENARIO = Scenario(
-    slug="s",
-    emergency="e",
-    caller="c",
-    location="l",
-    facts=[],
-    checklist={},
-)
+MINUTE = timedelta(minutes=1)
 
 
-async def new_user(google_id: str) -> User:
-    return await User.create(google_id=google_id, email="a@example.com", name="A")
+@pytest.fixture
+def claim(scenario):
+    async def claim(user):
+        attempt = await Attempt.create(user=user, scenario=scenario)
+        return await claim_call(attempt.id, user)
+
+    return claim
 
 
-async def new_attempt(user: User, started_at: datetime | None = None) -> UUID:
-    attempt = await Attempt.create(user=user, scenario=SCENARIO, started_at=started_at)
-    return attempt.id
+@pytest.fixture
+def past_call(scenario):
+    async def past_call(user, duration, ago=timedelta()):
+        started_at = datetime.now(UTC) - ago
+        ended_at = started_at + duration if duration else None
+        await Attempt.create(
+            user=user, scenario=scenario, started_at=started_at, ended_at=ended_at
+        )
+
+    return past_call
 
 
-async def refused(attempt_id: UUID, user: User) -> int:
-    with pytest.raises(HTTPException) as error:
-        await claim_call(attempt_id, user)
-    return error.value.status_code
+def refused(status):
+    return pytest.raises(HTTPException, check=lambda e: e.status_code == status)
 
 
-def test_attempt_gets_one_call_and_only_for_its_user(run):
-    async def test():
-        user, other = await new_user("1"), await new_user("2")
-        attempt = await new_attempt(user)
-        assert await refused(attempt, other) == 409
-        await claim_call(attempt, user)
-        assert await refused(attempt, user) == 409
-
-    run(test)
+async def test_attempt_gets_only_one_call(attempt, user):
+    await claim_call(attempt.id, user)
+    with refused(409):
+        await claim_call(attempt.id, user)
 
 
-def test_user_cap_ignores_old_calls_and_other_users(run, monkeypatch):
-    monkeypatch.setattr(settings, "user_limit", 1)
-
-    async def test():
-        user, now = await new_user("1"), datetime.now(UTC)
-        await new_attempt(user, started_at=now - timedelta(hours=25))
-        await claim_call(await new_attempt(user), user)
-        assert await refused(await new_attempt(user), user) == 429
-        other = await new_user("2")
-        await claim_call(await new_attempt(other), other)
-
-    run(test)
+async def test_two_calls_at_once_start_only_one(attempt, user):
+    calls = [claim_call(attempt.id, user) for _ in range(2)]
+    results = await asyncio.gather(*calls, return_exceptions=True)
+    assert sorted(type(result).__name__ for result in results) == [
+        "HTTPException",
+        "timedelta",
+    ]
 
 
-def test_site_cap_covers_everyone(run, monkeypatch):
-    monkeypatch.setattr(settings, "site_limit", 1)
+async def test_call_is_only_for_the_attempts_user(attempt, other):
+    with refused(409):
+        await claim_call(attempt.id, other)
+    await attempt.refresh_from_db()
+    assert attempt.started_at is None
 
-    async def test():
-        first, second = await new_user("1"), await new_user("2")
-        await claim_call(await new_attempt(first), first)
-        assert await refused(await new_attempt(second), second) == 429
 
-    run(test)
+async def test_refused_call_leaves_the_attempt_unused(attempt, user, monkeypatch):
+    monkeypatch.setattr(settings, "user_minutes", 0)
+    with refused(429):
+        await claim_call(attempt.id, user)
+    await attempt.refresh_from_db()
+    assert attempt.started_at is None
+
+
+async def test_a_call_in_progress_holds_its_full_time(user, claim, monkeypatch):
+    monkeypatch.setattr(settings, "user_minutes", 6)
+    assert await claim(user) == MAX_CALL
+    assert await claim(user) == 6 * MINUTE - MAX_CALL
+    with refused(429):
+        await claim(user)
+
+
+@pytest.mark.parametrize("limit", ["user_minutes", "site_minutes"])
+async def test_minutes_come_back_after_a_day(
+    user, claim, past_call, monkeypatch, limit
+):
+    monkeypatch.setattr(settings, limit, 1)
+    await past_call(user, MINUTE, ago=timedelta(hours=24, seconds=5))
+    assert await claim(user) == MINUTE
+    with refused(429):
+        await claim(user)
+
+
+@pytest.mark.parametrize("limit", ["user_minutes", "site_minutes"])
+async def test_minutes_from_today_still_count(
+    user, claim, past_call, monkeypatch, limit
+):
+    monkeypatch.setattr(settings, limit, 1)
+    await past_call(user, MINUTE, ago=timedelta(hours=23, minutes=59))
+    with refused(429):
+        await claim(user)
+
+
+async def test_user_minutes_are_not_shared(user, other, claim, monkeypatch):
+    monkeypatch.setattr(settings, "user_minutes", 1)
+    await claim(user)
+    assert await claim(other) == MINUTE
+
+
+async def test_site_minutes_are_shared_by_everyone(user, other, claim, monkeypatch):
+    monkeypatch.setattr(settings, "site_minutes", 1)
+    assert await claim(user) == MINUTE
+    with refused(429):
+        await claim(other)
+
+
+@pytest.mark.parametrize("limit", ["user_minutes", "site_minutes"])
+async def test_shortest_useful_call(user, claim, past_call, monkeypatch, limit):
+    monkeypatch.setattr(settings, limit, 1)
+    await past_call(user, MINUTE - MIN_CALL)
+    assert await claim(user) == MIN_CALL
+
+
+@pytest.mark.parametrize("limit", ["user_minutes", "site_minutes"])
+async def test_too_little_time_left(user, claim, past_call, monkeypatch, limit):
+    monkeypatch.setattr(settings, limit, 1)
+    await past_call(user, MINUTE - MIN_CALL + timedelta(seconds=1))
+    with refused(429):
+        await claim(user)
+
+
+@pytest.mark.parametrize("limit", ["user_minutes", "site_minutes"])
+async def test_unfinished_call_counts_as_the_longest(
+    user, claim, past_call, monkeypatch, limit
+):
+    monkeypatch.setattr(settings, limit, 6)
+    await past_call(user, None, ago=timedelta(hours=1))
+    assert await claim(user) == 6 * MINUTE - MAX_CALL
+
+
+async def test_only_the_time_really_used_counts(user, claim, past_call, monkeypatch):
+    monkeypatch.setattr(settings, "user_minutes", 3)
+    for _ in range(4):
+        await past_call(user, timedelta(seconds=30))
+    assert await claim(user) == MINUTE

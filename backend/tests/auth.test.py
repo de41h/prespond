@@ -1,52 +1,128 @@
-from authlib.integrations.starlette_client import OAuthError
-from httpx2 import ASGITransport, AsyncClient
+import json
+from base64 import b64decode, b64encode
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
-from auth import oauth
-from main import app
-from models import User
+import pytest
+from authlib.integrations.starlette_client import OAuthError
+from itsdangerous import TimestampSigner
+
+from handlers.auth import oauth
+from models import Attempt, User
+from settings import settings
 
 CALLBACK = "/api/auth/google/callback"
+ME = "/api/auth/me"
 
 
-def browser() -> AsyncClient:
-    return AsyncClient(transport=ASGITransport(app), base_url="https://test")
+@pytest.fixture
+def google(monkeypatch):
+    answer = SimpleNamespace(sub="1", error=None)
 
-
-def google_returns(monkeypatch, info=None, error=None):
     async def authorize_access_token(request):
-        if error:
-            raise OAuthError(error=error)
-        return {"userinfo": info}
+        if answer.error:
+            raise OAuthError(error=answer.error)
+        return {"userinfo": {"sub": answer.sub}}
 
     monkeypatch.setattr(oauth.google, "authorize_access_token", authorize_access_token)
+    return answer
 
 
-def test_sign_in_creates_one_user_then_updates_it(run, monkeypatch):
-    async def test():
-        async with browser() as client:
-            assert (await client.get("/api/auth/me")).status_code == 401
-            for name in ("Old", "New"):
-                info = {"sub": "1", "email": "a@example.com", "name": name}
-                google_returns(monkeypatch, info)
-                assert (await client.get(CALLBACK)).headers["location"] == "/"
-            me = await client.get("/api/auth/me")
-            assert me.json() == {"name": "New", "email": "a@example.com"}
-            assert await User.all().count() == 1
-            await client.post("/api/auth/logout")
-            assert (await client.get("/api/auth/me")).status_code == 401
+@pytest.fixture
+def google_metadata(monkeypatch):
+    async def load_server_metadata():
+        return {"authorization_endpoint": "https://accounts.google.com/auth"}
 
-    run(test)
+    monkeypatch.setattr(oauth.google, "load_server_metadata", load_server_metadata)
 
 
-def test_cancelled_failed_and_forged_sign_ins_create_no_user(run, monkeypatch):
-    async def test():
-        async with browser() as client:
-            forged = await client.get(CALLBACK, params={"state": "x", "code": "y"})
-            assert forged.status_code == 400
-            google_returns(monkeypatch, error="access_denied")
-            assert (await client.get(CALLBACK)).headers["location"] == "/"
-            google_returns(monkeypatch, error="invalid_grant")
-            assert (await client.get(CALLBACK)).status_code == 400
-            assert await User.all().count() == 0
+def session(client):
+    return json.loads(b64decode(client.cookies["session"].split(".")[0]))
 
-    run(test)
+
+def cookie(secret, user_id):
+    data = b64encode(json.dumps({"user_id": str(user_id)}).encode())
+    return {"Cookie": f"session={TimestampSigner(secret).sign(data).decode()}"}
+
+
+async def test_login_asks_google_only_for_an_id(client, google_metadata):
+    reply = await client.get("/api/auth/google")
+    assert reply.status_code == 302
+    asked = parse_qs(urlsplit(reply.headers["location"]).query)
+    assert asked["scope"] == ["openid"]
+    assert asked["redirect_uri"] == [settings.google_redirect_uri]
+    assert asked["state"] and asked["nonce"]
+
+
+async def test_signing_in_again_reuses_the_user(client, google):
+    for _ in range(2):
+        assert (await client.get(CALLBACK)).headers["location"] == "/"
+    user = await User.get()
+    assert user.google_id == "1"
+    assert (await client.get(ME)).json() == {"id": str(user.id)}
+
+
+async def test_switching_accounts_switches_the_user(client, google):
+    await client.get(CALLBACK)
+    first = (await client.get(ME)).json()
+    google.sub = "2"
+    await client.get(CALLBACK)
+    assert (await client.get(ME)).json() != first
+    assert await User.all().count() == 2
+
+
+async def test_signing_in_clears_the_old_session(client, google, google_metadata):
+    await client.get("/api/auth/google")
+    assert "user_id" not in session(client)
+    await client.get(CALLBACK)
+    assert session(client).keys() == {"user_id"}
+
+
+async def test_cookie_is_protected(client, google):
+    flags = (await client.get(CALLBACK)).headers["set-cookie"].lower()
+    assert all(flag in flags for flag in ("httponly", "secure", "samesite=lax"))
+
+
+async def test_signing_out_ends_the_session(client, google):
+    await client.get(CALLBACK)
+    assert (await client.get(ME)).status_code == 200
+    assert (await client.post("/api/auth/logout")).status_code == 204
+    assert (await client.get(ME)).status_code == 401
+
+
+async def test_signing_out_twice_is_fine(client):
+    assert (await client.post("/api/auth/logout")).status_code == 204
+
+
+async def test_only_our_own_cookies_are_trusted(client, user):
+    real = cookie(settings.session_secret, user.id)
+    assert (await client.get(ME, headers=real)).status_code == 200
+    forged = cookie("wrong" * 8, user.id)
+    assert (await client.get(ME, headers=forged)).status_code == 401
+
+
+async def test_deleted_user_is_signed_out_and_their_attempts_go(
+    client, google, scenario
+):
+    await client.get(CALLBACK)
+    user = await User.get()
+    await Attempt.create(user=user, scenario=scenario)
+    await user.delete()
+    assert (await client.get(ME)).status_code == 401
+    assert not await Attempt.exists()
+
+
+@pytest.mark.parametrize(
+    ("error", "status"), [("access_denied", 307), ("invalid_grant", 400)]
+)
+async def test_unfinished_sign_in_creates_no_user(client, google, error, status):
+    google.error = error
+    assert (await client.get(CALLBACK)).status_code == status
+    assert (await client.get(ME)).status_code == 401
+    assert not await User.exists()
+
+
+@pytest.mark.parametrize("params", [{}, {"state": "x", "code": "y"}])
+async def test_forged_callback_is_refused(client, params):
+    assert (await client.get(CALLBACK, params=params)).status_code == 400
+    assert not await User.exists()
