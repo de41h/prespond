@@ -1,12 +1,11 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from starlette.middleware.sessions import SessionMiddleware
 from tortoise.contrib.fastapi import RegisterTortoise
 
-import auth
-from models import Attempt
 from settings import TORTOISE_ORM, settings
+from views import attempts, auth, health
 
 
 @asynccontextmanager
@@ -21,10 +20,15 @@ app.add_middleware(
     secret_key=settings.session_secret,
     https_only=True
 )
-app.include_router(auth.router)
 
+router = APIRouter(prefix="/api")
+router.add_api_route("/health", health.health, methods=["GET"])
+router.add_api_route("/auth/google", auth.google_login, methods=["GET"])
+router.add_api_route("/auth/google/callback", auth.google_callback, methods=["GET"])
+router.add_api_route("/auth/me", auth.me, methods=["GET"])
+router.add_api_route("/auth/logout", auth.logout, methods=["POST"], status_code=204)
+router.add_api_route("/attempts", attempts.list_attempts, methods=["GET"])
+router.add_api_route("/attempts", attempts.create_attempt, methods=["POST"], status_code=201)
+router.add_api_route("/attempts/{attempt_id}", attempts.get_attempt, methods=["GET"])
 
-@app.get("/api/health")
-async def health():
-    await Attempt.exists()
-    return {"status": "ok"}
+app.include_router(router)
