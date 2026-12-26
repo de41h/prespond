@@ -20,4 +20,4 @@ Prespond is a voice app for practising being a 112 operator: you answer a call f
 - Use real emergency numbers, but make up scenarios, callers and addresses.
 - Check the [Sarvam docs](https://docs.sarvam.ai/llms.txt) instead of guessing how an API works.
 - Go easy on live calls, since credits are limited.
-- Update the docs when the design changes.
+- Only change docs when they are incorrect or it is necessary.
