@@ -1,21 +1,25 @@
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, NonNegativeInt
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=Path(__file__).with_name(".env"), extra="ignore"
+        env_file=Path(__file__).with_name(".env"),
+        extra="forbid",
+        str_min_length=1,
+        hide_input_in_errors=True,
     )
 
     database_url: str
     session_secret: str = Field(min_length=32)
-    user_limit: int = 5
-    site_limit: int = 30
+    user_minutes: NonNegativeInt = 20
+    site_minutes: NonNegativeInt = 120
     google_client_id: str
     google_client_secret: str
-    google_redirect_uri: str = "http://localhost:8000/api/auth/google/callback"
+    google_redirect_uri: str
+    sarvam_api_key: str
 
 
 def tortoise_url(url: str) -> str:
