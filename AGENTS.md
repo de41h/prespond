@@ -20,5 +20,6 @@ Prespond is a voice app for practising being a 112 operator: you answer a call f
 - Medical advice and its grading must come from published guidance. Never let a model make it up.
 - Use real emergency numbers, but make up scenarios, callers and addresses.
 - Check the [Sarvam docs](https://docs.sarvam.ai/llms.txt) instead of guessing how an API works.
+- Make tests tight but thorough, covering everything that might go wrong. Nobody reads them, so leave out comments, docs and type annotations.
 - Go easy on live calls, since credits are limited.
 - Only change docs when they are incorrect or it is necessary.
