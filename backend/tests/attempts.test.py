@@ -134,7 +134,7 @@ async def test_list_shows_only_own_attempts_newest_first(
     new = await Attempt.create(user=user, scenario=scenario)
     await Attempt.create(user=other, scenario=scenario)
     sign_in(user)
-    listed = (await client.get(ALL)).json()
+    listed = (await client.get(ALL)).json()["items"]
     assert [(a["id"], a["title"], a["score"]) for a in listed] == [
         (str(new.id), "T", None),
         (str(old.id), "T", 0),
@@ -142,9 +142,30 @@ async def test_list_shows_only_own_attempts_newest_first(
     assert listed[0].keys() == {"id", "title", "created_at", "score"}
 
 
+async def test_list_is_split_into_pages(client, sign_in, user, other, scenario):
+    made = [await Attempt.create(user=user, scenario=scenario) for _ in range(3)]
+    await Attempt.create(user=other, scenario=scenario)
+    await Attempt.all().update(created_at=datetime.now(UTC))
+    sign_in(user)
+    seen = []
+    for page, count in [(1, 2), (2, 1), (3, 0)]:
+        reply = (await client.get(f"{ALL}?page={page}&size=2")).json()
+        assert (reply["total"], reply["pages"], reply["page"]) == (3, 2, page)
+        assert len(reply["items"]) == count
+        seen += [item["id"] for item in reply["items"]]
+    assert seen == [str(attempt.id) for attempt in reversed(made)]
+
+
+@pytest.mark.parametrize("url", [ALL, "/api/scenarios"])
+@pytest.mark.parametrize("query", ["page=0", "page=x", "size=0", "size=101"])
+async def test_bad_page_is_refused(client, sign_in, user, url, query):
+    sign_in(user)
+    assert (await client.get(f"{url}?{query}")).status_code == 422
+
+
 async def test_list_can_be_empty(client, sign_in, user):
     sign_in(user)
-    assert (await client.get(ALL)).json() == []
+    assert (await client.get(ALL)).json()["items"] == []
 
 
 @pytest.mark.parametrize(
@@ -214,7 +235,7 @@ async def test_grading_shows_and_saves_everything(client, called, grade, fake):
         "feedback": FEEDBACK,
     }
     assert (await client.get(f"{ALL}/{called.id}")).json() == graded
-    assert (await client.get(ALL)).json()[0]["score"] == 100
+    assert (await client.get(ALL)).json()["items"][0]["score"] == 100
     await called.refresh_from_db()
     assert called.graded_at and not called.grading_at
 

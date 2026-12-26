@@ -62,9 +62,9 @@ async def test_new_scenario_is_private_and_belongs_to_its_user(client, sign_in, 
         "title": "Kitchen fire",
         "difficulty": "easy",
         "private": True,
-        "mine": True,
+        "user_id": str(user.id),
     }
-    assert (await client.get(ALL)).json() == [summary]
+    assert (await client.get(ALL)).json()["items"] == [summary]
     details = {"players": 0, "average_score": None, "prompt": "secret"}
     assert (await client.get(f"{ALL}/{slug}")).json() == summary | details
 
@@ -120,7 +120,7 @@ async def test_same_title_gets_its_own_safe_slug(client, sign_in, user, title):
         slug = sent.json()["slug"]
         assert slug.replace("-", "").isalnum() and slug.isascii()
         assert (await client.get(f"{ALL}/{slug}")).json()["title"] == title
-    assert len((await client.get(ALL)).json()) == 2
+    assert len((await client.get(ALL)).json()["items"]) == 2
 
 
 async def test_owner_can_edit_everything(client, sign_in, user, mine):
@@ -151,7 +151,7 @@ async def test_deleted_scenario_is_gone_but_its_attempts_stay(
     assert (await client.get(MINE)).status_code == 404
     assert (await client.put(MINE, json=INPUT)).status_code == 404
     assert (await client.delete(MINE)).status_code == 404
-    assert (await client.get(ALL)).json() == []
+    assert (await client.get(ALL)).json()["items"] == []
     assert (await client.post(PLAY_MINE)).status_code == 404
     kept = await client.get(f"/api/attempts/{attempt['id']}")
     assert kept.json()["scenario"]["title"] == "Kitchen fire"
@@ -159,13 +159,14 @@ async def test_deleted_scenario_is_gone_but_its_attempts_stay(
 
 @pytest.mark.parametrize("slug", ["mine", "s"], ids=["shared", "built-in"])
 async def test_only_the_owner_can_edit_or_delete(
-    client, sign_in, other, shared, scenario, slug
+    client, sign_in, user, other, shared, scenario, slug
 ):
     sign_in(other)
     url = f"{ALL}/{slug}"
     assert (await client.put(url, json=INPUT)).status_code == 403
     assert (await client.delete(url)).status_code == 403
-    assert (await client.get(url)).json()["mine"] is False
+    owner = str(user.id) if slug == "mine" else None
+    assert (await client.get(url)).json()["user_id"] == owner
 
 
 async def test_unknown_scenario(client, sign_in, user):
@@ -183,7 +184,7 @@ async def test_owner_can_play_a_private_scenario(client, sign_in, user, mine):
 
 async def test_private_scenario_does_not_exist_for_others(client, sign_in, other, mine):
     sign_in(other)
-    assert (await client.get(ALL)).json() == []
+    assert (await client.get(ALL)).json()["items"] == []
     assert (await client.get(MINE)).status_code == 404
     assert (await client.put(MINE, json=INPUT)).status_code == 404
     assert (await client.delete(MINE)).status_code == 404
@@ -191,9 +192,12 @@ async def test_private_scenario_does_not_exist_for_others(client, sign_in, other
     assert (await client.post("/api/attempts")).status_code == 503
 
 
-async def test_others_can_play_a_shared_scenario(client, sign_in, other, shared):
+async def test_others_can_play_a_shared_scenario(
+    client, sign_in, user, other, shared
+):
     sign_in(other)
-    assert [item["mine"] for item in (await client.get(ALL)).json()] == [False]
+    listed = (await client.get(ALL)).json()["items"]
+    assert [item["user_id"] for item in listed] == [str(user.id)]
     assert (await client.get(MINE)).json()["prompt"] is None
     assert (await client.post(PLAY_MINE)).status_code == 201
 
@@ -214,13 +218,27 @@ async def test_deleting_a_user_keeps_their_scenario_for_others(
 ):
     await user.delete()
     sign_in(other)
-    assert (await client.get(MINE)).json()["mine"] is False
+    assert (await client.get(MINE)).json()["user_id"] is None
     assert (await client.put(MINE, json=INPUT)).status_code == 403
 
 
 async def test_list_is_sorted_by_title(client, sign_in, user, scenario, mine):
     sign_in(user)
-    assert [item["slug"] for item in (await client.get(ALL)).json()] == ["mine", "s"]
+    assert [item["slug"] for item in (await client.get(ALL)).json()["items"]] == ["mine", "s"]
+
+
+async def test_list_is_split_into_pages(client, sign_in, user, other, mine):
+    await Scenario.create(**INPUT, slug="hidden", user=other)
+    for slug in ("b", "a"):
+        await Scenario.create(**INPUT, slug=slug, user=user)
+    sign_in(user)
+    seen = []
+    for page, count in [(1, 2), (2, 1), (3, 0)]:
+        reply = (await client.get(f"{ALL}?page={page}&size=2")).json()
+        assert (reply["total"], reply["pages"], reply["page"]) == (3, 2, page)
+        assert len(reply["items"]) == count
+        seen += [item["slug"] for item in reply["items"]]
+    assert seen == ["mine", "b", "a"]
 
 
 async def test_unfinished_attempts_do_not_count(client, sign_in, user, attempt):
