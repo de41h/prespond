@@ -6,7 +6,7 @@
 - You calm them down, find out where they are and what happened, and send the right help.
 - You then see what you got right, what you missed and what to ask next time.
 - It is for new call takers, volunteers and anyone who wants to stay calm under pressure.
-- It covers many kinds of emergency, and you aren't told which one is coming.
+- It covers many kinds of emergency, and you can pick one or get a surprise.
 - It works in English and the major Indian languages.
 
 ## Safety
