@@ -14,7 +14,7 @@ You need [uv](https://docs.astral.sh/uv/) and a Postgres database.
 
 ```bash
 cd backend
-cp .env.example .env   # then set DATABASE_URL
+cp .env.example .env   # then fill it in
 uv run tortoise migrate
 uv run uvicorn main:app --reload
 ```
