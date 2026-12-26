@@ -1,13 +1,16 @@
 [project]
 name = "prespond"
 version = "0.1.0"
-requires-python = ">=3.15"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "authlib>=1.10.0",
     "fastapi>=0.168.4",
     "httpx2>=2.18.2",
     "itsdangerous>=2.2.0",
+    # Not pipecat-ai[sarvam], which pins a sarvamai too old for Prism.
+    "pipecat-ai>=1.18",
     "pydantic-settings>=2.16.4",
+    "sarvamai>=0.1.52",
     "tortoise-orm[asyncpg]>=1.2.0",
 ]
 
