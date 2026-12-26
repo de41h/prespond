@@ -1,14 +1,12 @@
-# Cheapskate
+# Prespond
 
-**Practise the negotiation before you pay.**
+**Practise taking the emergency call.**
 
-Bargain by voice with an AI seller, then see the price you got, the lowest they would have accepted, and how to do better next time.
+You are the 112 operator. Answer a call from a panicking AI caller in your language, find out where they are and what happened, and send the right help. Then see what you got right and what you forgot to ask.
 
-Made for the Sarvam Year-End Hackathon. Early days: only the backend skeleton runs so far.
+This is practice only. It never connects to 112 and doesn't replace official operator training. In a real emergency in India, call 112.
 
-## Built with
-
-Sarvam (Samvaad, Prism and 105B), Astro, Svelte, FastAPI, Neon and Vercel.
+Made for the Sarvam Year-End Hackathon with Sarvam (Samvaad, Translate, Prism and 105B), Astro, Svelte, FastAPI, Neon and Vercel. Only the backend skeleton runs so far.
 
 ## Run the backend
 
