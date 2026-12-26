@@ -22,8 +22,8 @@ class Grade(StrictBaseModel):
 
 
 class FeedbackPoint(StrictBaseModel):
-    text: str
     quote: str | None
+    text: str
 
 
 class Feedback(StrictBaseModel):
