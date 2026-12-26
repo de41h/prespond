@@ -15,8 +15,7 @@ async def google_callback(request: Request):
     try:
         token = await oauth.google.authorize_access_token(request)
     except OAuthError as error:
-        if error.error == "access_denied":
-            return RedirectResponse("/")
+        if error.error == "access_denied": return RedirectResponse("/")
         raise HTTPException(400, "Google sign-in failed, please try again")
     user, _ = await User.get_or_create(google_id=token["userinfo"]["sub"])
     request.session.clear()

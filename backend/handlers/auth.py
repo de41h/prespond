@@ -20,8 +20,7 @@ oauth.register(
 async def get_current_user(request: HTTPConnection) -> User:
     user_id = request.session.get("user_id")
     user = await User.get_or_none(id=user_id) if user_id else None
-    if not user:
-        raise HTTPException(401, "Please sign in")
+    if not user: raise HTTPException(401, "Please sign in")
     return user
 
 
