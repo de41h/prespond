@@ -26,5 +26,4 @@ After changing `models.py`, run `uv run tortoise makemigrations` and `uv run tor
 ## Docs
 
 - [Goal](docs/goal.md)
-- [Architecture](docs/archtitecture.md)
 - [Hackathon notes](docs/sarvam.md)

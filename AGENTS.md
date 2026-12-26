@@ -3,7 +3,6 @@
 Prespond is a voice app for practising being a 112 operator: you answer a call from a panicking AI caller, in your own language.
 
 - [Goal](docs/goal.md): what we're building
-- [Architecture](docs/archtitecture.md): the stack and how it fits together
 - [Hackathon notes](docs/sarvam.md): rules, scoring and links
 
 ## Folders
