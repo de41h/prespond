@@ -8,7 +8,15 @@ import pytest
 from sarvamai import AsyncSarvamAI
 
 from handlers import sarvam, scenarios
-from handlers.grading import CHECKLIST, calculate_score
+from handlers.grading import (
+    CHECKLIST,
+    DONE,
+    NEEDS_NOTES,
+    QUESTIONS,
+    SAFE,
+    UNSAFE_CAP,
+    calculate_score,
+)
 from models import Attempt, Feedback, Grade, Scenario, Transcript
 from settings import settings
 
@@ -26,9 +34,11 @@ FEEDBACK = {
 }
 
 
-def answers(score=2.9, keys=tuple(CHECKLIST)):
-    answer = {"type": "score", "score": score, "confidence": 1}
-    return {key: answer | {"legend": {}, "probabilities": {}} for key in keys}
+IDS = [f"{item}_{n}" for item, texts in QUESTIONS.items() for n in range(len(texts))]
+
+
+def answers(sure=0.9, keys=IDS):
+    return {key: {"type": "noul", "noul": sure} for key in keys}
 
 
 @pytest.fixture
@@ -200,11 +210,11 @@ async def test_grading_shows_and_saves_everything(client, called, grade, fake):
     assert graded == {
         "scenario": {"slug": "s", "title": "T", "prompt": "secret"},
         "transcript": TRANSCRIPT,
-        "grade": {"checklist": dict.fromkeys(CHECKLIST, 4), "score": 75},
+        "grade": {"checklist": dict.fromkeys(CHECKLIST, 5), "score": 100},
         "feedback": FEEDBACK,
     }
     assert (await client.get(f"{ALL}/{called.id}")).json() == graded
-    assert (await client.get(ALL)).json()[0]["score"] == 75
+    assert (await client.get(ALL)).json()[0]["score"] == 100
     await called.refresh_from_db()
     assert called.graded_at and not called.grading_at
 
@@ -273,11 +283,7 @@ async def test_unusable_feedback_can_be_retried(called, grade, fake, chat):
     assert (await grade()).status_code == 200
 
 
-@pytest.mark.parametrize(
-    "prism",
-    [{}, answers(keys=("location",)), answers(score=9), answers(score=-2)],
-    ids=["empty", "partial", "too high", "too low"],
-)
+@pytest.mark.parametrize("prism", [{}, answers(keys=IDS[1:])], ids=["empty", "partial"])
 async def test_unusable_grades_can_be_retried(called, grade, fake, prism):
     fake.prism = prism
     assert (await grade()).status_code == 502
@@ -287,23 +293,48 @@ async def test_unusable_grades_can_be_retried(called, grade, fake, prism):
     assert (await grade()).status_code == 200
 
 
-@pytest.mark.parametrize(("score", "total"), [(0, 0), (4, 100)])
-async def test_worst_and_best_grades(called, grade, fake, score, total):
-    fake.prism = answers(score=score)
-    assert (await grade()).json()["grade"]["score"] == total
+@pytest.mark.parametrize(
+    ("sure", "level", "total"), [(0, 1, 0), (0.5, 1, 0), (0.51, 5, 100), (1, 5, 100)]
+)
+async def test_only_a_likely_yes_counts(called, grade, fake, sure, level, total):
+    fake.prism = answers(sure)
+    graded = (await grade()).json()["grade"]
+    assert graded == {"checklist": dict.fromkeys(CHECKLIST, level), "score": total}
 
 
-async def test_prism_gets_the_transcript_and_whole_checklist(called, grade, fake):
+@pytest.mark.parametrize("item", QUESTIONS)
+async def test_level_is_the_share_of_yeses(called, grade, fake, item):
+    ids = [name for name in IDS if name.rsplit("_", 1)[0] == item]
+    fake.prism = answers() | answers(0, ids[1:])
+    checklist = (await grade()).json()["grade"]["checklist"]
+    assert checklist.pop(item) == {1: 5, 2: 3, 3: 2, 5: 2}[len(ids)]
+    assert set(checklist.values()) == {5}
+
+
+async def test_unsafe_advice_caps_the_score(called, grade, fake):
+    fake.prism = answers() | answers(0, ["safety_0"])
+    graded = (await grade()).json()["grade"]
+    assert graded["checklist"]["safety"] == 1 and graded["score"] == UNSAFE_CAP
+
+
+def test_every_item_has_questions():
+    assert QUESTIONS.keys() == CHECKLIST.keys()
+    assert NEEDS_NOTES < CHECKLIST.keys()
+
+
+async def test_prism_gets_the_call_and_every_question(called, grade, fake):
     await grade()
     sent = dict(fake.sent)["prism"]
-    assert sent["state"] == TRANSCRIPT
-    assert sent["questions"].keys() == CHECKLIST.keys()
-    for key, question in sent["questions"].items():
-        assert CHECKLIST[key] in question["instructions"]
-        assert "# First aid" in question["instructions"]
-        assert "@" not in question["instructions"]
-        assert len(question["criteria"]) == 5
-        assert question["criteria"][0].startswith("Not done")
+    assert sent["state"] == {"scene": "secret", "transcript": TRANSCRIPT["messages"]}
+    asked = sent["questions"]
+    assert list(asked) == IDS
+    texts = [text for item in QUESTIONS.values() for text in item]
+    for (name, question), text in zip(asked.items(), texts, strict=True):
+        item = name.rsplit("_", 1)[0]
+        assert question["type"] == "noul"
+        assert text in question["instructions"] and "@" not in question["instructions"]
+        assert ("# First aid" in question["instructions"]) == (item in NEEDS_NOTES)
+        assert question["criteria"] == (SAFE if item == "safety" else DONE)
 
 
 async def test_105b_gets_the_call_and_the_shape_of_the_feedback(called, grade, fake):
@@ -311,18 +342,48 @@ async def test_105b_gets_the_call_and_the_shape_of_the_feedback(called, grade, f
     sent = dict(fake.sent)["chat"]
     schema = sent["response_format"]["json_schema"]
     assert schema["strict"] and schema["schema"] == Feedback.model_json_schema()
+    assert list(schema["schema"]["$defs"]["FeedbackPoint"]["properties"])[0] == "quote"
     content = sent["messages"][1]["content"]
     assert "मदद!" in content
     call = json.loads(content)
     assert call["transcript"] == TRANSCRIPT["messages"]
     assert call["scenario"] == "secret"
-    assert call["grades"] == dict.fromkeys(CHECKLIST.values(), 4)
+    assert call["grades"] == dict.fromkeys(CHECKLIST.values(), 5)
     assert "# First aid" in call["notes"]
 
 
 @pytest.mark.parametrize(
-    ("levels", "score"), [([1], 0), ([3], 50), ([5], 100), ([1, 5, 5], 67)]
+    ("quote", "shown"),
+    [
+        ("Where are you?", "Where are you?"),
+        ("Where", "Where"),
+        ("Calm down!", None),
+        ("मदद!", None),
+        ("", None),
+        (None, None),
+    ],
+    ids=["whole", "part", "made up", "caller's words", "empty", "none"],
 )
-def test_score_runs_from_0_to_100(levels, score):
+async def test_only_the_operators_own_words_are_quoted(
+    called, grade, fake, quote, shown
+):
+    point = {"quote": quote, "text": "T"}
+    fake.chat = json.dumps({"good": [point], "bad": [point], "tips": []})
+    feedback = (await grade()).json()["feedback"]
+    assert [p["quote"] for p in feedback["good"] + feedback["bad"]] == [shown] * 2
+
+
+@pytest.mark.parametrize(
+    ("levels", "safety", "score"),
+    [
+        ([1], 5, 0),
+        ([3], 5, 50),
+        ([5], 5, 100),
+        ([1, 5, 5], 5, 67),
+        ([5], 1, UNSAFE_CAP),
+        ([1], 1, 0),
+    ],
+)
+def test_score_runs_from_0_to_100(levels, safety, score):
     checklist = {str(item): level for item, level in enumerate(levels)}
-    assert calculate_score(checklist) == score
+    assert calculate_score(checklist | {"safety": safety}) == score

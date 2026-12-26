@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from fastapi import HTTPException
 from openai.types.chat import ChatCompletionChunk
 from pipecat.frames.frames import BotStartedSpeakingFrame, BotStoppedSpeakingFrame
 from pipecat.processors.aggregators.llm_context import LLMContext, LLMSpecificMessage
@@ -13,7 +14,7 @@ from pipecat.transcriptions.language import Language
 from pipecat.transports.base_transport import BaseTransport
 
 from handlers.grading import read
-from models import Message, Transcript
+from models import Difficulty, Message, Transcript
 from pipe import caller
 from pipe.languages import LANGUAGES
 
@@ -45,17 +46,18 @@ def chunk(**delta):
     choice = {"index": 0, "delta": delta, "finish_reason": None}
     body = {"id": "1", "object": "chat.completion.chunk", "created": 1}
     return ChatCompletionChunk.model_validate(
-        body | {"model": "sarvam-105b", "choices": [choice]}
+        body | {"model": "sarvam-105b-conversations", "choices": [choice]}
     )
 
 
 @pytest.fixture
 def fake(monkeypatch):
-    fake = SimpleNamespace(sent=[], prompts=[], hang_up=False, speech={})
+    fake = SimpleNamespace(sent=[], prompts=[], models=[], hang_up=False, speech={})
 
     async def get_chat_completions(self, context):
         fake.sent.append(list(context.get_messages()))
         fake.prompts.append(self._settings.system_instruction)
+        fake.models.append(self._settings.model)
 
         async def reply():
             yield chunk(role="assistant", content="Help, there's fire!")
@@ -86,10 +88,10 @@ def fake(monkeypatch):
 
 @pytest.fixture
 def play(fake):
-    async def play(then=None, max_seconds=60, language="hi-IN"):
+    async def play(then=None, max_seconds=60, language="hi-IN", scene=SCENE):
         transport = FakeTransport()
         call = asyncio.create_task(
-            caller.run_call(transport, SCENE, language, max_seconds)
+            caller.run_call(transport, scene, "hard", language, max_seconds)
         )
         await asyncio.sleep(0.3)
         await transport._call_event_handler("on_client_connected", None)
@@ -110,10 +112,17 @@ async def test_caller_speaks_first_in_character(play, fake):
     assert "picked up" in fake.sent[0][0]["content"]
     assert SCENE in fake.prompts[0] and "@prompt" not in fake.prompts[0]
     assert "Speak Tamil" in fake.prompts[0]
+    assert "# Difficulty: hard" in fake.prompts[0]
+    assert fake.models == ["sarvam-105b-conversations"]
     listens = fake.speech["SarvamRealtimeSTTService"].settings
     speaks = fake.speech["SarvamTTSService"].settings
     assert listens.language == speaks.language == Language.TA_IN
     assert speaks.voice == LANGUAGES["ta-IN"][1]
+
+
+async def test_scene_cannot_fill_in_our_placeholders(play, fake):
+    await play(hang_up, scene="Shout @difficulty")
+    assert "Shout @difficulty" in fake.prompts[0]
 
 
 async def test_caller_can_hang_up(play, fake):
@@ -126,7 +135,23 @@ async def test_long_calls_are_cut_off(play):
     assert await play(max_seconds=2) == OPENING
 
 
-async def test_silent_operator_is_asked_if_they_are_there(play, fake, monkeypatch):
+@pytest.fixture
+def prism(monkeypatch):
+    prism = SimpleNamespace(answers={}, error=None, delay=0, asked=[])
+
+    async def ask_prism(state, questions):
+        prism.asked.append((state, questions))
+        await asyncio.sleep(prism.delay)
+        if prism.error:
+            raise prism.error
+        return prism.answers
+
+    monkeypatch.setattr(caller.sarvam, "ask_prism", ask_prism)
+    return prism
+
+
+@pytest.fixture
+def stay_silent(monkeypatch):
     params = caller.LLMUserAggregatorParams
 
     def impatient(**options):
@@ -139,11 +164,42 @@ async def test_silent_operator_is_asked_if_they_are_there(play, fake, monkeypatc
         for frame in (BotStartedSpeakingFrame(), BotStoppedSpeakingFrame()):
             await transport.output().push_frame(frame, FrameDirection.UPSTREAM)
         await asyncio.sleep(0.8)
+
+    return stay_silent
+
+
+async def test_silent_operator_is_asked_if_they_are_there(
+    play, fake, prism, stay_silent
+):
+    prism.answers = {"goodbye": SimpleNamespace(noul=0.5)}
+
+    async def then(transport):
+        await stay_silent(transport)
         await hang_up(transport)
 
-    said = await play(stay_silent)
+    said = await play(then)
     assert "gone silent" in fake.sent[1][-1]["content"]
     assert {message.role for message in said.messages} == {"agent"}
+
+
+async def test_silence_after_a_goodbye_ends_the_call(play, fake, prism, stay_silent):
+    prism.answers = {"goodbye": SimpleNamespace(noul=0.51)}
+    assert await play(stay_silent) == OPENING
+    assert len(fake.sent) == 1
+    assert [state for state, _ in prism.asked] == [OPENING.model_dump()]
+
+
+@pytest.mark.parametrize("error", [None, HTTPException(502), TimeoutError()])
+async def test_call_goes_on_if_prism_cannot_answer(prism, error):
+    prism.error = error
+    assert not await caller.said_goodbye(OPENING)
+
+
+async def test_slow_prism_does_not_hold_up_the_call(prism, monkeypatch):
+    timeout = asyncio.timeout
+    monkeypatch.setattr(caller.asyncio, "timeout", lambda _: timeout(0.05))
+    prism.answers, prism.delay = {"goodbye": SimpleNamespace(noul=1)}, 5
+    assert not await caller.said_goodbye(OPENING)
 
 
 @pytest.mark.parametrize("name", ["SarvamRealtimeSTTService", "SarvamTTSService"])
@@ -181,8 +237,13 @@ def test_browser_audio_goes_both_ways(monkeypatch):
     assert isinstance(params.serializer, ProtobufFrameSerializer)
 
 
-def test_prompt_has_one_place_for_the_scene():
-    assert read("call").count("@prompt") == 1
+def test_prompt_has_one_place_for_each_detail():
+    assert read("call").count("@prompt") == read("call").count("@difficulty") == 1
+
+
+def test_prompt_covers_every_difficulty_and_names_the_tool():
+    assert all(f"- {level}:" in read("call") for level in Difficulty)
+    assert f"`{caller.end_call.__name__}`" in read("call")
 
 
 @pytest.mark.parametrize("code", LANGUAGES)

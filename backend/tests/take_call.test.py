@@ -60,8 +60,8 @@ def attempt(server, user):
 def fake(monkeypatch):
     fake = SimpleNamespace(transcript=SAID, error=None, calls=[])
 
-    async def run_call(transport, scene, language, max_seconds):
-        fake.calls.append((scene, language, max_seconds))
+    async def run_call(transport, scene, difficulty, language, max_seconds):
+        fake.calls.append((scene, difficulty, language, max_seconds))
         if fake.error:
             raise fake.error
         await transport.close()
@@ -132,7 +132,7 @@ def test_call_is_saved_and_cannot_be_repeated(
     monkeypatch.setattr(settings, "user_minutes", 1)
     sign_in(user)
     assert call("?language=ta-IN") is None
-    assert fake.calls == [("secret", "ta-IN", 60)]
+    assert fake.calls == [("secret", "easy", "ta-IN", 60)]
     saved = reload()
     assert saved.transcript == SAID
     assert saved.started_at < saved.ended_at <= datetime.now(UTC)
@@ -147,7 +147,7 @@ def test_every_language_can_be_called_and_silence_allows_a_retry(
     fake.transcript = SILENCE
     for language in LANGUAGES:
         assert call(f"?language={language}") is None
-    assert [language for _, language, _ in fake.calls] == list(LANGUAGES)
+    assert [language for _, _, language, _ in fake.calls] == list(LANGUAGES)
     saved = reload()
     assert not (saved.started_at or saved.ended_at or saved.transcript)
 
@@ -155,7 +155,7 @@ def test_every_language_can_be_called_and_silence_allows_a_retry(
 def test_language_defaults_to_english(call, fake, sign_in, user):
     sign_in(user)
     call()
-    assert fake.calls[0][1] == "en-IN"
+    assert fake.calls[0][2] == "en-IN"
 
 
 def test_crashed_call_can_be_tried_again(call, fake, reload, sign_in, user):
