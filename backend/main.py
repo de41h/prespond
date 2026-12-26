@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
+from fastapi_pagination import add_pagination
 from starlette.middleware.sessions import SessionMiddleware
 from tortoise.contrib.fastapi import RegisterTortoise
 
@@ -50,3 +51,4 @@ router.include_router(scenario_router)
 router.include_router(attempt_router)
 
 app.include_router(router)
+add_pagination(app)

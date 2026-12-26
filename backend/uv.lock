@@ -341,6 +341,20 @@ wheels = [
 ]
 
 [[package]]
+name = "fastapi-pagination"
+version = "0.17.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "pydantic" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b2/24/7a799f7ee6d6fe2a2ff92622f7fffa9c4386ee54c6f51100bb2ea1feb5f5/fastapi_pagination-0.17.0.tar.gz", hash = "sha256:439ff3354344b05af41649433c217cfef9e670b7460913091aac79db7e2c0605", size = 629230, upload-time = "2026-12-11T20:58:03.151Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/21/f2/9ea5a09faada1abba9eaba3c90f823aa3d674fc4e27aed61f152034554bd/fastapi_pagination-0.17.0-py3-none-any.whl", hash = "sha256:3a5439765f6e6664169837cdb796bf7c322cf7df47f35a30f6d213b061801ea2", size = 56509, upload-time = "2026-12-11T20:58:01.965Z" },
+]
+
+[[package]]
 name = "flatbuffers"
 version = "26.12.11"
 source = { registry = "https://pypi.org/simple" }
@@ -830,6 +844,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "authlib" },
     { name = "fastapi" },
+    { name = "fastapi-pagination" },
     { name = "httpx2" },
     { name = "itsdangerous" },
     { name = "pipecat-ai" },
@@ -848,6 +863,7 @@ dev = [
 requires-dist = [
     { name = "authlib", specifier = ">=1.10.0" },
     { name = "fastapi", specifier = ">=0.168.4" },
+    { name = "fastapi-pagination", specifier = ">=0.17.0" },
     { name = "httpx2", specifier = ">=2.18.2" },
     { name = "itsdangerous", specifier = ">=2.2.0" },
     { name = "pipecat-ai", specifier = ">=1.18" },
