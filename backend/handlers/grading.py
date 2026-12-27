@@ -2,7 +2,6 @@ import json
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from statistics import mean
 from uuid import UUID
 
 import yaml
@@ -15,7 +14,9 @@ from models import Attempt, Feedback, Grade, Transcript
 
 DATA = Path(__file__).parents[1] / "data"
 
-CHECKLIST = yaml.safe_load((DATA / "checklist.yaml").read_text())
+ITEMS = yaml.safe_load((DATA / "checklist.yaml").read_text())
+CHECKLIST = {key: item["description"] for key, item in ITEMS.items()}
+WEIGHTS = {key: item["weight"] for key, item in ITEMS.items()}
 LEVELS = [
     "Didn't do this at all.",
     "Did a little of this, but missed the most important parts.",
@@ -54,8 +55,8 @@ def notes() -> str:
 
 
 def calculate_score(checklist: dict[str, int]) -> int:
-    levels = [level for key, level in checklist.items() if key != "safety"]
-    score = round(mean((level - 1) / 4 for level in levels) * 100)
+    earned = sum(WEIGHTS[key] * (level - 1) / 4 for key, level in checklist.items())
+    score = round(100 * earned / sum(WEIGHTS.values()))
     return min(score, UNSAFE_CAP) if checklist["safety"] <= UNSAFE_LEVEL else score
 
 
