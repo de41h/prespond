@@ -10,12 +10,12 @@ from sarvamai import AsyncSarvamAI
 from handlers import sarvam, scenarios
 from handlers.grading import (
     CHECKLIST,
-    DONE,
+    LEVELS,
     NEEDS_NOTES,
-    QUESTIONS,
-    SAFE,
+    SAFETY_LEVELS,
     UNSAFE_CAP,
     calculate_score,
+    read,
 )
 from models import Attempt, Feedback, Grade, Scenario, Transcript
 from settings import settings
@@ -34,11 +34,16 @@ FEEDBACK = {
 }
 
 
-IDS = [f"{item}_{n}" for item, texts in QUESTIONS.items() for n in range(len(texts))]
+def answer(*chances):
+    chances = {str(level): chance for level, chance in enumerate(chances)}
+    score = sum(int(level) * chance for level, chance in chances.items())
+    rest = {"confidence": 0.5, "legend": dict.fromkeys(chances, "x")}
+    return {"type": "score", "score": score, "probabilities": chances} | rest
 
 
-def answers(sure=0.9, keys=IDS):
-    return {key: {"type": "noul", "noul": sure} for key in keys}
+def answers(level=5, keys=CHECKLIST):
+    chances = [0.8 if n == level else 0.05 for n in range(1, 6)]
+    return {key: answer(*chances) for key in keys}
 
 
 @pytest.fixture
@@ -304,7 +309,16 @@ async def test_unusable_feedback_can_be_retried(called, grade, fake, chat):
     assert (await grade()).status_code == 200
 
 
-@pytest.mark.parametrize("prism", [{}, answers(keys=IDS[1:])], ids=["empty", "partial"])
+@pytest.mark.parametrize(
+    "prism",
+    [
+        {},
+        answers(keys=list(CHECKLIST)[1:]),
+        answers() | {"location": answer()},
+        answers() | {"location": answer(0, 0, 0, 0, 0, 1)},
+    ],
+    ids=["empty", "partial", "no levels", "too many levels"],
+)
 async def test_unusable_grades_can_be_retried(called, grade, fake, prism):
     fake.prism = prism
     assert (await grade()).status_code == 502
@@ -315,47 +329,56 @@ async def test_unusable_grades_can_be_retried(called, grade, fake, prism):
 
 
 @pytest.mark.parametrize(
-    ("sure", "level", "total"), [(0, 1, 0), (0.5, 1, 0), (0.51, 5, 100), (1, 5, 100)]
+    ("level", "total"), [(1, 0), (2, 25), (3, 50), (4, 75), (5, 100)]
 )
-async def test_only_a_likely_yes_counts(called, grade, fake, sure, level, total):
-    fake.prism = answers(sure)
+async def test_levels_become_the_score(called, grade, fake, level, total):
+    fake.prism = answers(level) | answers(5, ["safety"])
     graded = (await grade()).json()["grade"]
-    assert graded == {"checklist": dict.fromkeys(CHECKLIST, level), "score": total}
+    levels = dict.fromkeys(CHECKLIST, level) | {"safety": 5}
+    assert graded == {"checklist": levels, "score": total}
 
 
-@pytest.mark.parametrize("item", QUESTIONS)
-async def test_level_is_the_share_of_yeses(called, grade, fake, item):
-    ids = [name for name in IDS if name.rsplit("_", 1)[0] == item]
-    fake.prism = answers() | answers(0, ids[1:])
+@pytest.mark.parametrize("item", CHECKLIST)
+async def test_each_item_gets_its_own_level(called, grade, fake, item):
+    fake.prism = answers() | answers(2, [item])
     checklist = (await grade()).json()["grade"]["checklist"]
-    assert checklist.pop(item) == {1: 5, 2: 3, 3: 2, 5: 2}[len(ids)]
-    assert set(checklist.values()) == {5}
+    assert checklist == dict.fromkeys(CHECKLIST, 5) | {item: 2}
 
 
-async def test_unsafe_advice_caps_the_score(called, grade, fake):
-    fake.prism = answers() | answers(0, ["safety_0"])
+async def test_unsure_answers_take_the_likeliest_level(called, grade, fake):
+    fake.prism = dict.fromkeys(CHECKLIST, answer(0.3, 0.1, 0.1, 0.1, 0.4))
+    checklist = (await grade()).json()["grade"]["checklist"]
+    assert checklist == dict.fromkeys(CHECKLIST, 5)
+
+
+@pytest.mark.parametrize(
+    ("level", "score"), [(1, UNSAFE_CAP), (2, UNSAFE_CAP), (3, 100), (4, 100)]
+)
+async def test_unsafe_advice_caps_the_score(called, grade, fake, level, score):
+    fake.prism = answers() | answers(level, ["safety"])
     graded = (await grade()).json()["grade"]
-    assert graded["checklist"]["safety"] == 1 and graded["score"] == UNSAFE_CAP
+    assert graded["checklist"]["safety"] == level and graded["score"] == score
 
 
-def test_every_item_has_questions():
-    assert QUESTIONS.keys() == CHECKLIST.keys()
+def test_checklist_is_ready_to_use():
+    assert all(isinstance(item, str) for item in CHECKLIST.values())
     assert NEEDS_NOTES < CHECKLIST.keys()
+    assert len(LEVELS) == len(SAFETY_LEVELS) == 5
+    assert read("grade").count("@item") == 1
 
 
-async def test_prism_gets_the_call_and_every_question(called, grade, fake):
+async def test_prism_gets_the_call_and_every_item(called, grade, fake):
     await grade()
     sent = dict(fake.sent)["prism"]
     assert sent["state"] == {"scene": "secret", "transcript": TRANSCRIPT["messages"]}
     asked = sent["questions"]
-    assert list(asked) == IDS
-    texts = [text for item in QUESTIONS.values() for text in item]
-    for (name, question), text in zip(asked.items(), texts, strict=True):
-        item = name.rsplit("_", 1)[0]
-        assert question["type"] == "noul"
-        assert text in question["instructions"] and "@" not in question["instructions"]
-        assert ("# First aid" in question["instructions"]) == (item in NEEDS_NOTES)
-        assert question["criteria"] == (SAFE if item == "safety" else DONE)
+    assert list(asked) == list(CHECKLIST)
+    for item, question in asked.items():
+        text = question["instructions"]
+        assert question["type"] == "score"
+        assert CHECKLIST[item] in text and "@" not in text
+        assert ("# First aid" in text) == (item in NEEDS_NOTES)
+        assert question["criteria"] == (SAFETY_LEVELS if item == "safety" else LEVELS)
 
 
 async def test_105b_gets_the_call_and_the_shape_of_the_feedback(called, grade, fake):
@@ -402,6 +425,8 @@ async def test_only_the_operators_own_words_are_quoted(
         ([5], 5, 100),
         ([1, 5, 5], 5, 67),
         ([5], 1, UNSAFE_CAP),
+        ([5], 2, UNSAFE_CAP),
+        ([5], 3, 100),
         ([1], 1, 0),
     ],
 )
