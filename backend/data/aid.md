@@ -1,4 +1,4 @@
-# First aid
+# First aid and safety
 
 ## Always
 - Check the scene is safe before going near.
@@ -11,7 +11,6 @@
 - Recheck breathing until help arrives.
 
 ## CPR: adult
-<!-- RCUK 2025 adult basic life support -->
 - Flat on their back. In bed: start there and push deeper, don't move them to the floor.
 - Heel of one hand on centre of chest, other hand on top.
 - Push 5-6 cm deep, 100-120 per minute.
@@ -22,7 +21,6 @@
 - Stop only if they recover, help takes over or you are exhausted.
 
 ## CPR: child or baby
-<!-- RCUK 2025 paediatric basic life support -->
 - 5 breaths first, then 30 compressions, 2 breaths.
 - Ask if the chest rises with each breath.
 - Cannot or will not give breaths: compressions only.
@@ -32,7 +30,6 @@
 - Baby breaths: cover mouth and nose.
 
 ## Choking
-<!-- RCUK 2025 first aid, and paediatric basic life support -->
 - Can cough: keep coughing.
 - Cannot cough: 5 back blows, then 5 abdominal thrusts, repeat.
 - Baby: 5 back blows face down, then 5 chest thrusts, repeat.
@@ -95,7 +92,6 @@
 - Severe allergy, breathing fine: lie down.
 
 ## Low blood sugar
-<!-- RCUK 2025 first aid -->
 - Awake and can swallow: 15-20 g glucose, juice or sweets.
 - Repeat after 15 minutes if no better.
 
@@ -119,7 +115,6 @@
 - Keep the packet or container.
 
 ## Heatstroke
-<!-- RCUK 2025 first aid -->
 - Signs: very hot, confused, fitting or unresponsive.
 - Move to shade and remove extra clothes.
 - Cool at once with cold water, wet sheets and a fan.
@@ -147,3 +142,37 @@
 - Let the placenta come out by itself.
 - Baby not breathing normally: dry it and gently rub its back or soles; no better, baby CPR.
 - Most urgent: feet or bottom first, heavy bleeding, fits or fever.
+
+## Fire and gas
+- Get out, closing doors behind you.
+- Use stairs, never the lift.
+- Trapped: stay low, block smoke, breathe through wet cloth.
+- Gas smell: close the regulator, open windows, no flames or switches.
+- Ask who is trapped and what is burning.
+- Do not go back in.
+
+## Road accident
+- Warn traffic from 30 metres either side.
+- Engines off, handbrakes on, no smoking.
+- Do not move the injured unless in danger.
+- Ask about vehicles, trapped people and fuel leaks.
+- A helper need not give their name.
+
+## Crime
+- The caller's safety comes first.
+- Ask if the attacker is still there, armed, or which way they went.
+- Get description, clothes and vehicle.
+- Tell the caller not to put themselves in danger by chasing.
+- Assault: ask them not to wash or clean the scene.
+- Any police station can register an FIR, wherever it happened.
+
+## Abuse at home
+- Ask if the abuser is there and if the caller can speak freely.
+- Cannot speak freely: use yes or no questions.
+- Ask about weapons and injuries.
+- Can leave safely: go to a neighbour, friend or police station.
+- Cannot leave: stay on the line until help arrives.
+- Send help even if they call back to cancel.
+- Show empathy, never scold.
+- Help every woman equally, whatever her background or relationship.
+- After the danger: 181 links to police, hospital, shelter and legal aid.
