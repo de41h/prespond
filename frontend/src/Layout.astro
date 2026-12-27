@@ -1,0 +1,21 @@
+---
+import { Font, fontData } from "astro:assets";
+import "./style.css";
+
+const { title, description } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#13110a" />
+    <link rel="icon" href="/favicon.svg" />
+    {Object.keys(fontData).map((name) => <Font cssVariable={name} preload={name === "--anek-latin"} />)}
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>
