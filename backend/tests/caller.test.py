@@ -3,7 +3,6 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from fastapi import HTTPException
 from openai.types.chat import ChatCompletionChunk
 from pipecat.frames.frames import BotStartedSpeakingFrame, BotStoppedSpeakingFrame
 from pipecat.processors.aggregators.llm_context import LLMContext, LLMSpecificMessage
@@ -136,21 +135,6 @@ async def test_long_calls_are_cut_off(play):
 
 
 @pytest.fixture
-def prism(monkeypatch):
-    prism = SimpleNamespace(answers={}, error=None, delay=0, asked=[])
-
-    async def ask_prism(state, questions):
-        prism.asked.append((state, questions))
-        await asyncio.sleep(prism.delay)
-        if prism.error:
-            raise prism.error
-        return prism.answers
-
-    monkeypatch.setattr(caller.sarvam, "ask_prism", ask_prism)
-    return prism
-
-
-@pytest.fixture
 def stay_silent(monkeypatch):
     params = caller.LLMUserAggregatorParams
 
@@ -168,38 +152,24 @@ def stay_silent(monkeypatch):
     return stay_silent
 
 
-async def test_silent_operator_is_asked_if_they_are_there(
-    play, fake, prism, stay_silent
-):
-    prism.answers = {"goodbye": SimpleNamespace(noul=0.5)}
-
+async def test_silent_operator_is_asked_if_they_are_there(play, fake, stay_silent):
     async def then(transport):
         await stay_silent(transport)
         await hang_up(transport)
 
     said = await play(then)
-    assert "gone silent" in fake.sent[1][-1]["content"]
+    cue = fake.sent[1][-1]["content"]
+    assert "gone silent" in cue and f"`{caller.end_call.__name__}`" in cue
     assert {message.role for message in said.messages} == {"agent"}
 
 
-async def test_silence_after_a_goodbye_ends_the_call(play, fake, prism, stay_silent):
-    prism.answers = {"goodbye": SimpleNamespace(noul=0.51)}
-    assert await play(stay_silent) == OPENING
-    assert len(fake.sent) == 1
-    assert [state for state, _ in prism.asked] == [OPENING.model_dump()]
+async def test_caller_can_hang_up_after_a_silence(play, fake, stay_silent):
+    async def then(transport):
+        fake.hang_up = True
+        await stay_silent(transport)
 
-
-@pytest.mark.parametrize("error", [None, HTTPException(502), TimeoutError()])
-async def test_call_goes_on_if_prism_cannot_answer(prism, error):
-    prism.error = error
-    assert not await caller.said_goodbye(OPENING)
-
-
-async def test_slow_prism_does_not_hold_up_the_call(prism, monkeypatch):
-    timeout = asyncio.timeout
-    monkeypatch.setattr(caller.asyncio, "timeout", lambda _: timeout(0.05))
-    prism.answers, prism.delay = {"goodbye": SimpleNamespace(noul=1)}, 5
-    assert not await caller.said_goodbye(OPENING)
+    await play(then)
+    assert len(fake.sent) == 2
 
 
 @pytest.mark.parametrize("name", ["SarvamRealtimeSTTService", "SarvamTTSService"])
