@@ -6,12 +6,13 @@
 - Put the phone on speaker.
 - Unresponsive and not breathing normally: CPR.
 - Unresponsive but breathing: recovery position, unless injured.
-- Gasping is not normal breathing.
+- Gasping is not normal breathing. Unsure if it is normal: treat it as not normal.
 - Give nothing to eat or drink if drowsy or unresponsive.
 - Recheck breathing until help arrives.
 
 ## CPR: adult
-- Lay flat on a firm surface.
+<!-- RCUK 2025 adult basic life support -->
+- Flat on their back. In bed: start there and push deeper, don't move them to the floor.
 - Heel of one hand on centre of chest, other hand on top.
 - Push 5-6 cm deep, 100-120 per minute.
 - Let the chest rise fully each time.
@@ -21,13 +22,17 @@
 - Stop only if they recover, help takes over or you are exhausted.
 
 ## CPR: child or baby
+<!-- RCUK 2025 paediatric basic life support -->
 - 5 breaths first, then 30 compressions, 2 breaths.
+- Ask if the chest rises with each breath.
+- Cannot or will not give breaths: compressions only.
 - Push one third of chest depth, 100-120 per minute.
-- Child: one hand on centre of chest.
+- Child: one or two hands on centre of chest.
 - Baby: both thumbs on centre, hands around chest.
 - Baby breaths: cover mouth and nose.
 
 ## Choking
+<!-- RCUK 2025 first aid, and paediatric basic life support -->
 - Can cough: keep coughing.
 - Cannot cough: 5 back blows, then 5 abdominal thrusts, repeat.
 - Baby: 5 back blows face down, then 5 chest thrusts, repeat.
@@ -90,6 +95,7 @@
 - Severe allergy, breathing fine: lie down.
 
 ## Low blood sugar
+<!-- RCUK 2025 first aid -->
 - Awake and can swallow: 15-20 g glucose, juice or sweets.
 - Repeat after 15 minutes if no better.
 
@@ -113,6 +119,7 @@
 - Keep the packet or container.
 
 ## Heatstroke
+<!-- RCUK 2025 first aid -->
 - Signs: very hot, confused, fitting or unresponsive.
 - Move to shade and remove extra clothes.
 - Cool at once with cold water, wet sheets and a fan.
@@ -138,10 +145,5 @@
 - Never pull the baby or cord, or press on her belly.
 - Baby on mother's bare chest; dry it and keep both warm.
 - Let the placenta come out by itself.
-- Baby not breathing normally: baby CPR.
+- Baby not breathing normally: dry it and gently rub its back or soles; no better, baby CPR.
 - Most urgent: feet or bottom first, heavy bleeding, fits or fever.
-
-## Suicide risk
-- Ask directly about suicidal thoughts.
-- Listen without judging.
-- Has a plan or made a threat: send help.

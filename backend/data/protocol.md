@@ -3,15 +3,11 @@
 ## System
 - 112 is the single number for police, fire, ambulance, women, child, rail and disaster help.
 - Call taker opens a case and grades it, dispatcher sends a unit.
-- Forward only genuine, actionable calls, with complete details.
 - The caller's location may appear automatically.
 - Always verify location and number; never rely on automatic data.
-- Difficult calls go to a senior call taker.
 
 ## Targets
-- Answer within 15 seconds; 20 for ambulance centres.
 - Pass to the dispatcher within 2 minutes.
-- Dispatcher sends a unit within 2 minutes.
 - Threat to life: ready to dispatch within 60 seconds.
 
 ## Opening
@@ -27,6 +23,7 @@
 - Special risks: unconscious, bleeding, pregnant, child.
 
 ## Question order
+- Someone may be unresponsive: ask if they are awake and breathing normally right after the location.
 - Where: address, street, landmark, floor, room.
 - Callback number.
 - What happened.
@@ -60,7 +57,7 @@
 
 ## While waiting
 - Give simple pre-arrival instructions.
-- Use only approved first aid (aid.md).
+- Use only the first aid notes.
 - One instruction at a time, then check it was done.
 - Never ask the caller to do anything unsafe.
 - Stay on the line for violence, weapons, a child or a distressed caller.
@@ -130,13 +127,10 @@
 - Same incident again: still take full details.
 - Accidental: confirm location and that it was a mistake.
 - Not convinced it was a mistake: send someone to check.
-- Prank or abusive numbers can be blacklisted.
-- Only an authorised official can restore them.
 
 ## Closing
 - Make sure the caller knows exactly what happens next.
 - Tell them to call 112 again if anything changes.
-- Record every call.
 
 ## Other helplines
 - 100 police, 101 fire, 102 and 108 ambulance.
