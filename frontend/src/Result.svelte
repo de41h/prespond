@@ -1,5 +1,5 @@
 <script>
-  let { attempt, onagain } = $props();
+  let { attempt } = $props();
 
   // Same keys as backend/data/checklist.yaml.
   const CHECKLIST = {
@@ -32,15 +32,12 @@
   {/if}
 {/snippet}
 
-<div class="score">
-  <h1 tabindex="-1">{scenario.title}</h1>
-  <p><strong>{grade.score}</strong> out of 100</p>
-</div>
-
 <div class="review">
-  {@render points("What helped the caller", feedback.good, "you")}
-  {@render points("What the caller still needed", feedback.bad, "caller")}
-  {@render points("Say this next time", feedback.tips.map((text) => ({ text })), "you")}
+  <div class="blocks">
+    {@render points("What helped the caller", feedback.good, "good")}
+    {@render points("What the caller still needed", feedback.bad, "bad")}
+  </div>
+  {@render points("Say this next time", feedback.tips.map((text) => ({ text })), "tips")}
 
   <section>
     <h2>How the score adds up</h2>
@@ -71,6 +68,4 @@
       <p class="script">{scenario.prompt}</p>
     </details>
   </section>
-
-  <button type="button" class="action" onclick={onagain}>Take another call</button>
 </div>
