@@ -10,6 +10,7 @@ from settings import settings
 
 MAX_CALL = timedelta(seconds=270)
 MIN_CALL = timedelta(seconds=30)
+LOST_CALL = timedelta(minutes=5)
 
 
 async def check_caps(user: User) -> timedelta:
