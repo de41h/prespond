@@ -440,6 +440,8 @@ def test_every_language_reaches_sarvam(world, asha):
         assert listens["language_code"] == language
         assert speaks["target_language_code"] == spoken
         assert speaks["speaker"] == voice
+        assert (listens["stream_type"], listens["silence_duration_ms"]) == ("fast", "500")
+        assert speaks["min_buffer_size"] == 30
         assert listens["model"] == "saaras:v4"
         assert speaks["model"] == "bulbul:v4-flash"
         assert f"Speak {name}" in sent(world, "talk")[0]["messages"][0]["content"]
