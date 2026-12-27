@@ -50,10 +50,6 @@ def read(name: str) -> str:
     return (DATA / f"{name}.md").read_text()
 
 
-def notes() -> str:
-    return f"{read('aid')}\n{read('protocol')}"
-
-
 def calculate_score(checklist: dict[str, int]) -> int:
     earned = sum(WEIGHTS[key] * (level - 1) / 4 for key, level in checklist.items())
     score = round(100 * earned / sum(WEIGHTS.values()))
@@ -69,8 +65,7 @@ async def grade_call(transcript: Transcript, scene: str) -> Grade:
     questions = {
         key: {
             "type": "score",
-            "instructions": prompt.replace("@item", item)
-            + (f"\n# Notes\n{notes()}" if key in NEEDS_NOTES else ""),
+            "instructions": prompt.replace("@item", item) + (f"\n# Notes\n{read('aid')}" if key in NEEDS_NOTES else ""),
             "criteria": SAFETY_LEVELS if key == "safety" else LEVELS,
         }
         for key, item in CHECKLIST.items()
@@ -87,10 +82,10 @@ async def grade_call(transcript: Transcript, scene: str) -> Grade:
 
 async def write_feedback(transcript: Transcript, grade: Grade, scene: str) -> Feedback:
     call = {
-        "transcript": transcript.model_dump()["messages"],
+        "transcript": "\n".join(f"{message.role}: {message.content}" for message in transcript.messages),
         "scenario": scene,
-        "grades": {CHECKLIST[key]: level for key, level in grade.checklist.items()},
-        "notes": notes(),
+        "grades": "\n".join(f"{level}: {CHECKLIST[key]}" for key, level in grade.checklist.items()),
+        "notes": f"{read('aid')}\n{read('protocol')}",
     }
     reply = await sarvam.ask_105b(
         read("feedback"),
@@ -100,6 +95,7 @@ async def write_feedback(transcript: Transcript, grade: Grade, scene: str) -> Fe
     )
     try: feedback = Feedback.model_validate_json(reply)
     except ValidationError: raise HTTPException(502, "Couldn't write your feedback, please try again")
+    if not (feedback.good or feedback.bad or feedback.tips): raise HTTPException(502, "Couldn't write your feedback, please try again")
     said = [message.content for message in transcript.messages if message.role == "user"]
     for point in feedback.good + feedback.bad:
         if not point.quote or not any(point.quote in words for words in said): point.quote = None
