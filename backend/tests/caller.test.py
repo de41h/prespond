@@ -64,7 +64,8 @@ def chunk(**delta):
 
 @pytest.fixture
 def fake(monkeypatch):
-    fake = SimpleNamespace(sent=[], prompts=[], models=[], hang_up=False, speech={}, down=None)
+    fake = SimpleNamespace(sent=[], prompts=[], models=[], speech={})
+    fake.hang_up, fake.stalled, fake.down = False, False, None
 
     async def get_chat_completions(self, context):
         fake.sent.append(list(context.get_messages()))
@@ -74,6 +75,8 @@ def fake(monkeypatch):
         if fake.down:
             answer = httpx2.Response(fake.down, request=httpx2.Request("POST", "http://x"))
             raise APIStatusError("no", response=answer, body=None)
+        if fake.stalled:
+            await asyncio.sleep(60)
 
         async def reply():
             yield chunk(role="assistant", content="Help, there's fire!")
@@ -241,6 +244,43 @@ async def test_call_survives_a_blip_in_listening(play, fake):
     assert said.messages == [*OPENING.messages, WHERE, *OPENING.messages]
 
 
+async def test_call_survives_a_failed_reconnect_while_interrupted(play, fake):
+    async def interrupt(transport):
+        await start_talking(fake)
+        await fake.speech["SarvamTTSService"].push_error("no")
+        await asyncio.sleep(0.2)
+        await stop_talking(fake)
+        await asyncio.sleep(0.3)
+        await hang_up(transport)
+
+    said = await play(interrupt)
+    assert said.messages == [*OPENING.messages, WHERE, *OPENING.messages]
+
+
+async def test_call_ends_if_speech_is_gone_while_interrupted(play, fake):
+    async def interrupt(transport):
+        await start_talking(fake)
+        speaker = fake.speech["SarvamTTSService"]
+        await speaker.push_error("no", force_treat_as_permanent=True)
+
+    assert await play(interrupt) == NOTHING
+
+
+@pytest.mark.parametrize("heard", [True, False])
+async def test_call_ends_if_the_caller_never_answers(play, fake, monkeypatch, heard):
+    monkeypatch.setattr(caller, "MAX_STALL", 2)
+    fake.stalled = not heard
+
+    async def then(transport):
+        fake.stalled = True
+        if heard:
+            await start_talking(fake)
+            await stop_talking(fake)
+
+    said = await play(then)
+    assert said.messages == ([*OPENING.messages, WHERE] if heard else [])
+
+
 @pytest.mark.parametrize("status", [402, 403, 429, 500])
 async def test_call_ends_if_the_caller_cannot_reply(play, fake, status):
     async def then(transport):
@@ -256,7 +296,8 @@ async def test_call_that_never_starts_can_be_tried_again(play, fake):
     assert await play() == NOTHING
 
 
-async def test_last_words_are_kept_after_hanging_up(play, fake):
+@pytest.mark.parametrize("time_up", [True, False])
+async def test_last_words_are_kept_at_the_end(play, fake, time_up):
     replies = []
 
     async def then(transport):
@@ -274,9 +315,11 @@ async def test_last_words_are_kept_after_hanging_up(play, fake):
 
         listener.process_frame = hear_the_pause
         await start_talking(fake)
-        await hang_up(transport)
+        if not time_up:
+            await hang_up(transport)
 
-    assert (await play(then)).messages[:2] == [*OPENING.messages, WHERE]
+    said = await play(then, max_seconds=2 if time_up else 60)
+    assert said.messages[:2] == [*OPENING.messages, WHERE]
     assert len(replies) == 1
 
 

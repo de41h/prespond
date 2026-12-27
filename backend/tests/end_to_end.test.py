@@ -506,12 +506,14 @@ def test_call_that_breaks_ends_and_can_be_retried(
     assert look(asha, attempt)["transcript"] == {"messages": [HELP]}
 
 
-def test_operator_can_talk_over_the_caller(world, asha):
+@pytest.mark.parametrize("refusals", [0, 1])
+def test_operator_can_talk_over_the_caller(world, asha, refusals):
     world.sound = LOUD * 100
     attempt = new_attempt(asha)
     with dial(asha, attempt) as phone:
         hear(phone)
         world.sound = LOUD
+        world.down["speak"] = [503] * refusals
         started = time.monotonic()
         say(phone)
         while Frame.FromString(phone.recv(timeout=5)).WhichOneof("frame") == "audio":
