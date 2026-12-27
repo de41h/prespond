@@ -6,7 +6,7 @@ You are the 112 operator. Answer a call from a panicking AI caller in your langu
 
 This is practice only. It never connects to 112 and doesn't replace official operator training. In a real emergency in India, call 112.
 
-Made for the Sarvam Year-End Hackathon with Sarvam (Saaras, Bulbul, Translate, Prism and 105B), Pipecat, Astro, Svelte, FastAPI, Neon and Vercel. Only the backend runs so far.
+Made for the Sarvam Year-End Hackathon with Sarvam (Saaras, Bulbul, Translate, Prism and 105B), Pipecat, Astro, Svelte, FastAPI, Neon and Vercel.
 
 ## Run the backend
 
@@ -20,6 +20,20 @@ uv run uvicorn main:app --reload
 ```
 
 Then open http://localhost:8000/api/health.
+
+## Run the frontend
+
+You need [Node](https://nodejs.org) 22 or newer, with the backend running.
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Then open http://localhost:4321. It passes `/api` on to the backend, so add `http://localhost:4321/api/auth/google/callback` as a redirect URI in your Google OAuth client, and set it as `GOOGLE_REDIRECT_URI` in `backend/.env`.
+
+## Change the database
 
 After changing `models/`, run `uv run tortoise makemigrations` and `uv run tortoise migrate`.
 
