@@ -1,4 +1,6 @@
 import asyncio
+import signal
+import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -158,6 +160,7 @@ def stay_silent(monkeypatch):
     params = caller.LLMUserAggregatorParams
 
     def impatient(**options):
+        assert options["user_idle_timeout"]
         options["user_idle_timeout"] = 0.2
         return params(**options)
 
@@ -254,20 +257,55 @@ async def test_call_that_never_starts_can_be_tried_again(play, fake):
 
 
 async def test_last_words_are_kept_after_hanging_up(play, fake):
+    replies = []
+
     async def then(transport):
         listener = fake.speech["SarvamRealtimeSTTService"]
         listen = listener.process_frame
 
+        async def reply():
+            await asyncio.sleep(0.3)
+            await stop_talking(fake)
+
         async def hear_the_pause(frame, direction):
             await listen(frame, direction)
             if isinstance(frame, InputAudioRawFrame) and not any(frame.audio):
-                await stop_talking(fake)
+                replies.append(asyncio.create_task(reply()))
 
         listener.process_frame = hear_the_pause
         await start_talking(fake)
         await hang_up(transport)
 
     assert (await play(then)).messages[:2] == [*OPENING.messages, WHERE]
+    assert len(replies) == 1
+
+
+@pytest.mark.parametrize("talked", [True, False])
+async def test_quiet_operator_hangs_up_at_once(play, fake, talked):
+    left = []
+
+    async def then(transport):
+        if talked:
+            await start_talking(fake)
+            await stop_talking(fake)
+            await asyncio.sleep(0.3)
+        left.append(time.monotonic())
+        await hang_up(transport)
+
+    await play(then)
+    assert time.monotonic() - left[0] < 1
+
+
+async def test_call_leaves_ctrl_c_to_the_server(play):
+    before = signal.getsignal(signal.SIGINT)
+    during = []
+
+    async def then(transport):
+        during.append(signal.getsignal(signal.SIGINT))
+        await hang_up(transport)
+
+    await play(then)
+    assert during == [before]
 
 
 async def test_hanging_up_does_not_wait_forever_for_last_words(play, fake):
