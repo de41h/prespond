@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from tortoise.queryset import QuerySet
+from tortoise.transactions import in_transaction
 
 from models import Attempt, User
 from settings import settings
@@ -28,7 +29,9 @@ async def check_caps(user: User) -> timedelta:
 
 
 async def claim_call(attempt_id: UUID, user: User) -> timedelta:
-    limit = await check_caps(user)
-    unused = Attempt.filter(id=attempt_id, user=user, started_at=None)
-    if not await unused.update(started_at=datetime.now(UTC)): raise HTTPException(409, "This attempt can't start a call")
+    async with in_transaction() as db:
+        if db.capabilities.dialect == "postgres": await db.execute_query("SELECT pg_advisory_xact_lock(112)")
+        limit = await check_caps(user)
+        unused = Attempt.filter(id=attempt_id, user=user, started_at=None)
+        if not await unused.update(started_at=datetime.now(UTC)): raise HTTPException(409, "This attempt can't start a call")
     return limit
