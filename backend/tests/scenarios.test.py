@@ -6,6 +6,7 @@ import pytest
 from handlers import scenarios
 from handlers.grading import DATA
 from models import Attempt, Grade, Scenario, User
+from views.scenarios import ScenarioInput
 
 INPUT = {"title": "Kitchen fire", "difficulty": "easy", "prompt": "secret"}
 PUBLIC = INPUT | {"private": False}
@@ -29,11 +30,12 @@ async def shared(mine):
 
 
 @pytest.fixture
-def finish(scenario):
+def finish(scenario, scene):
     async def finish(user, score):
         await Attempt.create(
             user=user,
             scenario=scenario,
+            scene=scene,
             grade=Grade(checklist={}, score=score),
             graded_at=datetime.now(UTC),
         )
@@ -95,6 +97,27 @@ async def test_bad_input_changes_nothing(client, sign_in, user, mine, method, ba
     assert (await client.request(method, url, json=INPUT | bad)).status_code == 422
     saved = await Scenario.get()
     assert (saved.title, saved.prompt) == ("Kitchen fire", "secret")
+
+
+@pytest.mark.parametrize(
+    ("body", "status"),
+    [(b"", 422), (b"{", 422), (b"[]", 422), (b"null", 422), (b"\xff", 400)],
+    ids=["empty", "broken", "list", "null", "not text"],
+)
+async def test_unreadable_input_is_refused(client, sign_in, user, body, status):
+    sign_in(user)
+    kind = {"Content-Type": "application/json"}
+    assert (await client.post(ALL, content=body, headers=kind)).status_code == status
+    assert not await Scenario.exists()
+
+
+@pytest.mark.parametrize("field", ["title", "prompt"])
+async def test_text_that_cannot_be_stored_is_refused(client, sign_in, user, field):
+    sign_in(user)
+    reply = await client.post(ALL, json=INPUT | {field: "a\0b"})
+    assert reply.status_code == 422
+    assert [error["loc"] for error in reply.json()["detail"]] == [["body", field]]
+    assert not await Scenario.exists()
 
 
 @pytest.mark.parametrize("field", INPUT)
@@ -186,7 +209,17 @@ async def test_unknown_scenario(client, sign_in, user):
 async def test_owner_can_play_a_private_scenario(client, sign_in, user, mine):
     sign_in(user)
     assert (await client.post(PLAY_MINE)).status_code == 201
+
+
+async def test_random_call_can_be_your_own_private_scenario(client, sign_in, user, mine):
+    sign_in(user)
     assert (await client.post("/api/attempts")).status_code == 201
+
+
+async def test_random_call_is_never_a_strangers(client, sign_in, other, shared):
+    sign_in(other)
+    assert (await client.post("/api/attempts")).status_code == 503
+    assert not await Attempt.exists()
 
 
 async def test_private_scenario_does_not_exist_for_others(client, sign_in, other, mine):
@@ -314,4 +347,8 @@ async def test_the_real_built_in_scenarios_load(db):
     await scenarios.load_data()
     assert scenarios.BUILT_IN == DATA
     files = list(DATA.glob("*.json"))
-    assert await Scenario.all().count() == len(files)
+    assert await Scenario.all().count() == len(files) > 0
+    for file in files:
+        data = json.loads(file.read_bytes())
+        assert data.pop("slug") == file.stem
+        ScenarioInput.model_validate(data)

@@ -19,7 +19,8 @@ def load(tmp_path, monkeypatch):
         monkeypatch.delenv(line.split("=")[0], raising=False)
         env = tmp_path / ".env"
         env.write_text(line)
-        return Settings(**{"_env_file": env})
+        options = {"_env_file": env}
+        return Settings(**options)
 
     return load
 

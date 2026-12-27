@@ -1,11 +1,15 @@
 import json
+import time
 from base64 import b64decode, b64encode
 from types import SimpleNamespace
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlsplit
 
+import httpx2
 import pytest
 from authlib.integrations.starlette_client import OAuthError
 from itsdangerous import TimestampSigner
+from joserfc import jwt
+from joserfc.jwk import RSAKey
 
 from handlers.auth import oauth
 from models import Attempt, User
@@ -13,6 +17,9 @@ from settings import settings
 
 CALLBACK = "/api/auth/google/callback"
 ME = "/api/auth/me"
+GOOGLE = "https://accounts.google.com"
+KEY = RSAKey.generate_key(2048, {"kid": "1"})
+WRONG_KEY = RSAKey.generate_key(2048, {"kid": "1"})
 
 
 @pytest.fixture
@@ -102,11 +109,11 @@ async def test_only_our_own_cookies_are_trusted(client, user):
 
 
 async def test_deleted_user_is_signed_out_and_their_attempts_go(
-    client, google, scenario
+    client, google, scenario, scene
 ):
     await client.get(CALLBACK)
     user = await User.get()
-    await Attempt.create(user=user, scenario=scenario)
+    await Attempt.create(user=user, scenario=scenario, scene=scene)
     await user.delete()
     assert (await client.get(ME)).status_code == 401
     assert not await Attempt.exists()
@@ -125,4 +132,91 @@ async def test_unfinished_sign_in_creates_no_user(client, google, error, status)
 @pytest.mark.parametrize("params", [{}, {"state": "x", "code": "y"}])
 async def test_forged_callback_is_refused(client, params):
     assert (await client.get(CALLBACK, params=params)).status_code == 400
+    assert not await User.exists()
+
+
+@pytest.fixture
+def real_google(monkeypatch):
+    google = SimpleNamespace(key=KEY, claims={}, nonce=None, asked=None)
+
+    def answer(request):
+        if request.url.path == "/.well-known/openid-configuration":
+            return {
+                "issuer": GOOGLE,
+                "authorization_endpoint": f"{GOOGLE}/authorize",
+                "token_endpoint": f"{GOOGLE}/token",
+                "jwks_uri": f"{GOOGLE}/keys",
+                "id_token_signing_alg_values_supported": ["RS256"],
+            }
+        if request.url.path == "/keys":
+            return {"keys": [KEY.as_dict(private=False)]}
+        google.asked = request
+        now = int(time.time())
+        claims = {"iss": GOOGLE, "aud": "test-client", "sub": "7", "nonce": google.nonce}
+        claims |= {"iat": now, "exp": now + 60} | google.claims
+        token = jwt.encode({"alg": "RS256", "kid": "1"}, claims, google.key)
+        return {"access_token": "x", "token_type": "Bearer", "id_token": token}
+
+    transport = httpx2.MockTransport(lambda request: httpx2.Response(200, json=answer(request)))
+    monkeypatch.setitem(oauth.google.client_kwargs, "transport", transport)
+    monkeypatch.setattr(oauth.google, "server_metadata", {})
+    return google
+
+
+@pytest.fixture
+def come_back(client, real_google):
+    async def come_back():
+        sent = await client.get("/api/auth/google")
+        asked = dict(parse_qsl(urlsplit(sent.headers["location"]).query))
+        real_google.nonce = asked["nonce"]
+        return {"code": "y", "state": asked["state"]}
+
+    return come_back
+
+
+async def test_signing_in_with_google(client, come_back):
+    reply = await client.get(CALLBACK, params=await come_back())
+    assert (reply.status_code, reply.headers["location"]) == (307, "/")
+    user = await User.get()
+    assert user.google_id == "7"
+    assert (await client.get(ME)).json() == {"id": str(user.id)}
+
+
+async def test_google_is_sent_our_secret_and_address(client, come_back, real_google):
+    await client.get(CALLBACK, params=await come_back())
+    login = b64encode(b"test-client:test-secret").decode()
+    assert real_google.asked.headers["authorization"] == f"Basic {login}"
+    sent = dict(parse_qsl(real_google.asked.content.decode()))
+    assert (sent["code"], sent["redirect_uri"]) == ("y", settings.google_redirect_uri)
+
+
+@pytest.mark.parametrize(
+    "lie",
+    [
+        {"key": WRONG_KEY},
+        {"claims": {"nonce": "x"}},
+        {"claims": {"aud": "x"}},
+        {"claims": {"iss": "x"}},
+        {"claims": {"exp": 1}},
+    ],
+    ids=["wrong key", "replayed", "other app", "other issuer", "expired"],
+)
+async def test_untrusted_google_answer_signs_nobody_in(client, come_back, real_google, lie):
+    vars(real_google).update(lie)
+    assert (await client.get(CALLBACK, params=await come_back())).status_code == 400
+    assert (await client.get(ME)).status_code == 401
+    assert not await User.exists()
+
+
+async def test_sign_in_link_works_only_once(client, come_back):
+    link = await come_back()
+    await client.get(CALLBACK, params=link)
+    assert (await client.get(CALLBACK, params=link)).status_code == 400
+    assert (await client.get(ME)).status_code == 200
+
+
+async def test_sign_in_link_works_only_in_its_own_browser(client, come_back):
+    link = await come_back()
+    client.cookies.clear()
+    assert (await client.get(CALLBACK, params=link)).status_code == 400
     assert not await User.exists()

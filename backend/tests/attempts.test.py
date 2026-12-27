@@ -8,8 +8,10 @@ import httpx
 import pytest
 from fastapi import HTTPException
 from sarvamai import AsyncSarvamAI
+from sarvamai.core import http_client
 
 from handlers import grading, sarvam, scenarios
+from handlers.calls import LOST_CALL
 from handlers.grading import (
     CHECKLIST,
     LEVELS,
@@ -20,11 +22,12 @@ from handlers.grading import (
     calculate_score,
     read,
 )
-from models import Attempt, Feedback, Grade, Scenario, Transcript
+from models import Attempt, Feedback, FeedbackPoint, Grade, Scenario, Transcript
 from settings import settings
 from views import attempts
 
 ALL = "/api/attempts"
+MARGIN = timedelta(seconds=5)
 TRANSCRIPT = {
     "messages": [
         {"role": "agent", "content": "मदद!"},
@@ -53,12 +56,15 @@ def answers(level=5, keys=CHECKLIST):
 @pytest.fixture
 def fake(monkeypatch):
     fake = SimpleNamespace(
-        prism=answers(), chat=json.dumps(FEEDBACK), sent=[], broken=None, error=None
+        prism=answers(), chat=json.dumps(FEEDBACK), sent=[], blips=[], broken=None, error=None
     )
 
     def reply(request):
         part = "prism" if "/systemone" in str(request.url) else "chat"
         fake.sent.append((part, json.loads(request.content)))
+        if part in fake.blips:
+            fake.blips.remove(part)
+            return httpx.Response(500, json={"error": "no"})
         if fake.broken == part:
             if fake.error:
                 raise fake.error
@@ -100,12 +106,18 @@ def parts(fake):
     return [part for part, _ in fake.sent]
 
 
-async def test_new_attempt_gives_the_scene(client, sign_in, user, scenario):
+async def test_new_attempt_gives_only_its_id(client, sign_in, user, scenario):
     sign_in(user)
     created = await client.post(ALL)
     assert created.status_code == 201
     attempt = await Attempt.get(user=user)
-    assert created.json() == {"id": str(attempt.id), "prompt": "secret"}
+    assert created.json() == {"id": str(attempt.id)}
+
+
+async def test_new_attempt_keeps_its_own_scene(client, sign_in, user, scenario, scene):
+    sign_in(user)
+    await client.post(ALL)
+    assert (await Attempt.get()).scene == scene
 
 
 async def test_ungraded_attempt_hides_the_scene(client, sign_in, user, attempt):
@@ -134,24 +146,24 @@ async def test_unknown_attempt(client, sign_in, user, attempt_id, status):
     assert (await client.post(f"{ALL}/{attempt_id}/grade")).status_code == status
 
 
-async def test_each_attempt_shows_its_own_details(client, sign_in, user, called):
+async def test_each_attempt_shows_its_own_details(client, sign_in, user, called, scene):
     scenario = await Scenario.create(
         slug="z", title="Z", difficulty="easy", prompt="p"
     )
-    another = await Attempt.create(user=user, scenario=scenario)
+    another = await Attempt.create(user=user, scenario=scenario, scene=scene)
     for attempt, slug in [(called, "s"), (another, "z")]:
         seen = (await client.get(f"{ALL}/{attempt.id}")).json()
         assert seen["scenario"]["slug"] == slug
 
 
 async def test_list_shows_only_own_attempts_newest_first(
-    client, sign_in, user, other, scenario
+    client, sign_in, user, other, scenario, scene
 ):
     old = await Attempt.create(
-        user=user, scenario=scenario, grade=Grade(checklist={}, score=0)
+        user=user, scenario=scenario, scene=scene, grade=Grade(checklist={}, score=0)
     )
-    new = await Attempt.create(user=user, scenario=scenario)
-    await Attempt.create(user=other, scenario=scenario)
+    new = await Attempt.create(user=user, scenario=scenario, scene=scene)
+    await Attempt.create(user=other, scenario=scenario, scene=scene)
     sign_in(user)
     listed = (await client.get(ALL)).json()["items"]
     assert [(a["id"], a["title"], a["score"]) for a in listed] == [
@@ -161,9 +173,9 @@ async def test_list_shows_only_own_attempts_newest_first(
     assert listed[0].keys() == {"id", "title", "created_at", "score"}
 
 
-async def test_list_is_split_into_pages(client, sign_in, user, other, scenario):
-    made = [await Attempt.create(user=user, scenario=scenario) for _ in range(3)]
-    await Attempt.create(user=other, scenario=scenario)
+async def test_list_is_split_into_pages(client, sign_in, user, other, scenario, scene):
+    made = [await Attempt.create(user=user, scenario=scenario, scene=scene) for _ in range(3)]
+    await Attempt.create(user=other, scenario=scenario, scene=scene)
     await Attempt.all().update(created_at=datetime.now(UTC))
     sign_in(user)
     seen = []
@@ -238,25 +250,70 @@ async def test_grading_needs_a_call(sign_in, user, grade, fake):
     assert fake.sent == []
 
 
-async def test_grading_needs_a_transcript(called, grade, fake):
+@pytest.mark.parametrize(
+    ("ago", "status"), [(LOST_CALL - MARGIN, 503), (LOST_CALL + MARGIN, 410)], ids=["running", "lost"]
+)
+async def test_grading_needs_a_transcript(called, grade, fake, ago, status):
     called.transcript = None
+    called.started_at = datetime.now(UTC) - ago
     await called.save()
-    assert (await grade()).status_code == 503
+    assert (await grade()).status_code == status
     assert fake.sent == []
 
 
-async def test_grading_shows_and_saves_everything(client, called, grade, fake):
-    graded = (await grade()).json()
-    assert graded == {
+async def test_old_call_with_a_transcript_can_be_graded(called, grade, fake):
+    called.started_at = datetime.now(UTC) - 2 * LOST_CALL
+    await called.save()
+    assert (await grade()).status_code == 200
+
+
+async def test_used_up_minutes_do_not_stop_grading(called, grade, fake, monkeypatch):
+    monkeypatch.setattr(settings, "user_minutes", 0)
+    assert (await grade()).status_code == 200
+
+
+async def test_grading_shows_everything(called, grade, fake):
+    assert (await grade()).json() == {
         "scenario": {"slug": "s", "title": "T", "prompt": "secret"},
         "transcript": TRANSCRIPT,
         "grade": {"checklist": dict.fromkeys(CHECKLIST, 5), "score": 100},
         "feedback": FEEDBACK,
     }
+
+
+async def test_grading_is_saved(client, called, grade, fake):
+    graded = (await grade()).json()
     assert (await client.get(f"{ALL}/{called.id}")).json() == graded
+
+
+async def test_score_is_listed(client, called, grade, fake):
+    await grade()
     assert (await client.get(ALL)).json()["items"][0]["score"] == 100
+
+
+async def test_grading_finishes_its_claim(called, grade, fake):
+    await grade()
     await called.refresh_from_db()
     assert called.graded_at and not called.grading_at
+
+
+@pytest.fixture
+async def edited(called, scenario):
+    await scenario.update_from_dict({"title": "New", "prompt": "new secret", "private": True}).save()
+
+
+async def test_editing_a_scenario_does_not_change_what_is_graded(edited, grade, fake):
+    await grade()
+    assert dict(fake.sent)["prism"]["state"]["scene"] == "secret"
+    assert json.loads(dict(fake.sent)["chat"]["messages"][1]["content"])["scenario"] == "secret"
+
+
+async def test_editing_a_scenario_is_not_shown_in_old_attempts(edited, grade, fake):
+    assert (await grade()).json()["scenario"] == {"slug": "s", "title": "T", "prompt": "secret"}
+
+
+async def test_editing_a_scenario_does_not_rename_old_attempts(client, edited):
+    assert (await client.get(ALL)).json()["items"][0]["title"] == "T"
 
 
 async def test_grading_twice_pays_once(called, grade, fake):
@@ -273,7 +330,7 @@ async def test_grading_at_the_same_time_pays_once(called, grade, fake):
 
 async def test_grading_one_attempt_leaves_the_others_alone(called, grade, fake):
     now = datetime.now(UTC)
-    owner = {"user_id": called.user_id, "scenario_id": called.scenario_id}
+    owner = {"user_id": called.user_id, "scenario_id": called.scenario_id, "scene": called.scene}
     busy = await Attempt.create(**owner, grading_at=now)
     assert (await grade()).status_code == 200
     await busy.refresh_from_db()
@@ -292,7 +349,7 @@ async def test_grade_saved_just_before_the_claim_is_not_paid_for_again(
 ):
     @asynccontextmanager
     async def claim_grading(attempt_id):
-        saved = Grade(checklist={}, score=100)
+        saved = Grade(checklist=dict.fromkeys(CHECKLIST, 5), score=100)
         await Attempt.filter(id=attempt_id).update(grade=saved)
         yield
 
@@ -333,10 +390,19 @@ async def test_grading_carries_on_where_sarvam_failed(
     assert parts(fake) == retried
 
 
+@pytest.mark.parametrize("broken", ["prism", "chat"])
+async def test_a_blip_does_not_stop_grading(called, grade, fake, broken, monkeypatch):
+    monkeypatch.setattr(http_client, "_retry_timeout", lambda **_: 0)
+    fake.blips = [broken]
+    assert (await grade()).status_code == 200
+    assert parts(fake).count(broken) == 2
+
+
 @pytest.mark.parametrize(
     "chat",
     [
         None,
+        json.dumps({"good": [], "bad": [], "tips": []}),
         "",
         "Good job!",
         "{}",
@@ -415,34 +481,70 @@ def test_checklist_is_ready_to_use():
     assert read("grade").count("@item") == 1
 
 
-async def test_prism_gets_the_call_and_every_item(called, grade, fake):
+@pytest.fixture
+async def prism(called, grade, fake):
     await grade()
-    sent = dict(fake.sent)["prism"]
-    assert sent["state"] == {"scene": "secret", "transcript": TRANSCRIPT["messages"]}
-    asked = sent["questions"]
-    assert list(asked) == list(CHECKLIST)
-    for item, question in asked.items():
-        text = question["instructions"]
-        assert question["type"] == "score"
-        assert CHECKLIST[item] in text and "@" not in text
-        assert ("# First aid" in text) == (item in NEEDS_NOTES)
-        assert question["criteria"] == (SAFETY_LEVELS if item == "safety" else LEVELS)
+    return dict(fake.sent)["prism"]
 
 
-async def test_105b_gets_the_call_and_the_shape_of_the_feedback(called, grade, fake):
+@pytest.fixture
+async def chat(called, grade, fake):
     await grade()
-    sent = dict(fake.sent)["chat"]
-    assert sent["max_tokens"] == 4096
-    schema = sent["response_format"]["json_schema"]
-    assert schema["strict"] and schema["schema"] == Feedback.model_json_schema()
-    assert list(schema["schema"]["$defs"]["FeedbackPoint"]["properties"])[0] == "quote"
-    content = sent["messages"][1]["content"]
-    assert "मदद!" in content
-    call = json.loads(content)
-    assert call["transcript"] == TRANSCRIPT["messages"]
-    assert call["scenario"] == "secret"
-    assert call["grades"] == dict.fromkeys(CHECKLIST.values(), 5)
-    assert "# First aid" in call["notes"]
+    return dict(fake.sent)["chat"]
+
+
+async def test_prism_gets_only_the_scene_and_the_call(prism):
+    assert prism["model"] == "sarvam-prism"
+    assert prism["state"] == {"scene": "secret", "transcript": TRANSCRIPT["messages"]}
+
+
+async def test_prism_is_asked_about_every_item(prism):
+    assert list(prism["questions"]) == list(CHECKLIST)
+
+
+@pytest.mark.parametrize("item", CHECKLIST)
+async def test_prism_question(prism, item):
+    text = read("grade").replace("@item", CHECKLIST[item])
+    if item in ("instructions", "safety"):
+        text += f"\n# Notes\n{read('aid')}"
+    levels = SAFETY_LEVELS if item == "safety" else LEVELS
+    assert prism["questions"][item] == {"type": "score", "instructions": text, "criteria": levels}
+
+
+async def test_105b_settings(chat):
+    assert (chat["model"], chat["max_tokens"]) == ("sarvam-105b", 4096)
+
+
+async def test_105b_gets_our_rules_and_the_call(chat):
+    assert [message["role"] for message in chat["messages"]] == ["system", "user"]
+    assert chat["messages"][0]["content"] == read("feedback")
+
+
+async def test_105b_gets_the_whole_call(chat):
+    assert json.loads(chat["messages"][1]["content"]) == {
+        "transcript": "agent: मदद!\nuser: Where are you?",
+        "scenario": "secret",
+        "grades": "\n".join(f"5: {item}" for item in CHECKLIST.values()),
+        "notes": f"{read('aid')}\n{read('protocol')}",
+    }
+
+
+async def test_105b_gets_indian_scripts_unescaped(chat):
+    assert "मदद!" in chat["messages"][1]["content"]
+
+
+async def test_105b_must_answer_in_our_shape(chat):
+    schema = {"name": "feedback", "strict": True, "schema": Feedback.model_json_schema()}
+    assert chat["response_format"] == {"type": "json_schema", "json_schema": schema}
+
+
+def test_feedback_finds_the_quote_before_writing_about_it():
+    assert list(FeedbackPoint.model_fields) == ["quote", "text"]
+
+
+@pytest.mark.parametrize("name", ["aid", "call", "feedback", "grade", "protocol"])
+def test_prompts_waste_no_tokens_on_hidden_notes(name):
+    assert "<!--" not in read(name)
 
 
 @pytest.mark.parametrize(

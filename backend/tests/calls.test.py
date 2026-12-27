@@ -7,7 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from handlers import calls
-from handlers.calls import MAX_CALL, MIN_CALL, claim_call
+from handlers.calls import LOST_CALL, MAX_CALL, MIN_CALL, claim_call
 from models import Attempt
 from settings import settings
 
@@ -15,21 +15,21 @@ MINUTE = timedelta(minutes=1)
 
 
 @pytest.fixture
-def claim(scenario):
+def claim(scenario, scene):
     async def claim(user):
-        attempt = await Attempt.create(user=user, scenario=scenario)
+        attempt = await Attempt.create(user=user, scenario=scenario, scene=scene)
         return await claim_call(attempt.id, user)
 
     return claim
 
 
 @pytest.fixture
-def past_call(scenario):
+def past_call(scenario, scene):
     async def past_call(user, duration, ago=timedelta()):
         started_at = datetime.now(UTC) - ago
         ended_at = started_at + duration if duration else None
         await Attempt.create(
-            user=user, scenario=scenario, started_at=started_at, ended_at=ended_at
+            user=user, scenario=scenario, scene=scene, started_at=started_at, ended_at=ended_at
         )
 
     return past_call
@@ -37,6 +37,10 @@ def past_call(scenario):
 
 def refused(status):
     return pytest.raises(HTTPException, check=lambda e: e.status_code == status)
+
+
+def test_a_running_call_is_never_called_lost():
+    assert LOST_CALL >= MAX_CALL + timedelta(seconds=30)
 
 
 async def test_attempt_gets_only_one_call(attempt, user):

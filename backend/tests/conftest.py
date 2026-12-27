@@ -15,7 +15,9 @@ from tortoise import Tortoise
 
 from handlers.auth import get_current_user
 from main import app
-from models import Attempt, Scenario, User
+from models import Attempt, Difficulty, Scenario, Scene, User
+
+SCENE = Scene(title="T", difficulty=Difficulty.EASY, prompt="secret")
 
 
 @pytest.fixture
@@ -64,5 +66,10 @@ async def scenario(db):
 
 
 @pytest.fixture
+def scene():
+    return SCENE
+
+
+@pytest.fixture
 async def attempt(user, scenario):
-    return await Attempt.create(user=user, scenario=scenario)
+    return await Attempt.create(user=user, scenario=scenario, scene=SCENE)

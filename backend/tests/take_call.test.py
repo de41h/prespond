@@ -3,16 +3,19 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from fastapi import WebSocket
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketDenialResponse
+from starlette.websockets import WebSocketDisconnect
 from tortoise import Tortoise
 
 import main
-from models import Attempt, Message, Scenario, Transcript, User
+from models import Attempt, Difficulty, Message, Scenario, Scene, Transcript, User
 from pipe import caller
 from pipe.languages import LANGUAGES
 from settings import settings
 
+PLAYED = Scene(title="Played", difficulty=Difficulty.HARD, prompt="played")
 SILENCE = Transcript(messages=[])
 SAID = Transcript(messages=[Message(role="user", content="112, where are you?")])
 
@@ -51,7 +54,7 @@ def attempt(server, user):
         scenario = await Scenario.create(
             slug="s", title="T", difficulty="easy", prompt="secret"
         )
-        return await Attempt.create(user=user, scenario=scenario)
+        return await Attempt.create(user=user, scenario=scenario, scene=PLAYED)
 
     return server.portal.call(create)
 
@@ -111,6 +114,13 @@ def test_unknown_attempt_cannot_be_called(call, fake, sign_in, user):
     assert fake.calls == []
 
 
+def test_attempt_id_must_be_real(call, fake, sign_in, user):
+    sign_in(user)
+    with pytest.raises(WebSocketDisconnect, check=lambda e: e.code == 1008):
+        call(attempt_id="x")
+    assert fake.calls == []
+
+
 def test_unknown_language_does_not_use_up_the_attempt(
     call, fake, reload, sign_in, user
 ):
@@ -126,30 +136,44 @@ def test_no_minutes_left(call, fake, sign_in, user, monkeypatch):
     assert fake.calls == []
 
 
-def test_call_is_saved_and_cannot_be_repeated(
-    call, fake, reload, sign_in, user, monkeypatch
-):
+def test_call_gets_its_own_scene_and_the_time_left(call, fake, sign_in, user, monkeypatch):
     monkeypatch.setattr(settings, "user_minutes", 1)
     sign_in(user)
     assert call("?language=ta-IN") is None
-    assert fake.calls == [("secret", "easy", "ta-IN", 60)]
+    assert fake.calls == [("played", "hard", "ta-IN", 60)]
+
+
+def test_call_is_saved(call, fake, reload, sign_in, user):
+    sign_in(user)
+    call()
     saved = reload()
     assert saved.transcript == SAID
     assert saved.started_at < saved.ended_at <= datetime.now(UTC)
+
+
+def test_call_cannot_be_repeated(call, fake, sign_in, user):
+    sign_in(user)
+    call()
     assert call() == 409
     assert len(fake.calls) == 1
 
 
-def test_every_language_can_be_called_and_silence_allows_a_retry(
-    call, fake, reload, sign_in, user
-):
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_can_be_called(call, fake, sign_in, user, language):
+    sign_in(user)
+    assert call(f"?language={language}") is None
+    assert [call[2] for call in fake.calls] == [language]
+
+
+def test_empty_call_can_be_tried_again(call, fake, reload, sign_in, user):
     sign_in(user)
     fake.transcript = SILENCE
-    for language in LANGUAGES:
-        assert call(f"?language={language}") is None
-    assert [language for _, _, language, _ in fake.calls] == list(LANGUAGES)
+    call()
     saved = reload()
     assert not (saved.started_at or saved.ended_at or saved.transcript)
+    fake.transcript = SAID
+    assert call() is None
+    assert reload().transcript == SAID
 
 
 def test_language_defaults_to_english(call, fake, sign_in, user):
@@ -167,5 +191,18 @@ def test_crashed_call_can_be_tried_again(call, fake, reload, sign_in, user):
     assert not (saved.started_at or saved.ended_at or saved.transcript)
     fake.error = None
     assert call() is None
-    saved = reload()
-    assert saved.transcript == SAID and saved.ended_at
+    assert reload().transcript == SAID
+
+
+def test_connection_lost_before_the_call_can_be_tried_again(
+    call, fake, reload, sign_in, user, monkeypatch
+):
+    async def accept(self):
+        raise RuntimeError("gone")
+
+    sign_in(user)
+    with monkeypatch.context() as broken, pytest.raises(RuntimeError):
+        broken.setattr(WebSocket, "accept", accept)
+        call()
+    assert fake.calls == [] and not reload().started_at
+    assert call() is None
