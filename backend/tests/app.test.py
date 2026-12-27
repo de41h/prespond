@@ -5,12 +5,18 @@ import sys
 from pathlib import Path
 
 import pytest
+from tortoise import Tortoise
+from tortoise.exceptions import OperationalError
 
 from main import app
 
 BACKEND = Path(__file__).parents[1]
-PUBLIC = {"/api/health", "/api/auth/google", "/api/auth/google/callback"}
-PUBLIC |= {"/api/auth/logout"}
+PUBLIC = {
+    "/api/health",
+    "/api/auth/google",
+    "/api/auth/google/callback",
+    "/api/auth/logout",
+}
 ROUTES = [
     (method, path)
     for path, methods in app.openapi()["paths"].items()
@@ -21,6 +27,12 @@ ROUTES = [
 async def test_health(client):
     reply = await client.get("/api/health")
     assert (reply.status_code, reply.json()) == (200, {"status": "ok"})
+
+
+async def test_health_fails_without_a_database(client):
+    await Tortoise.get_connection("default").execute_script("DROP TABLE attempts")
+    with pytest.raises(OperationalError):
+        await client.get("/api/health")
 
 
 @pytest.mark.parametrize(

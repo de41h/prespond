@@ -1,9 +1,12 @@
 import asyncio
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 
+from handlers import calls
 from handlers.calls import MAX_CALL, MIN_CALL, claim_call
 from models import Attempt
 from settings import settings
@@ -43,12 +46,43 @@ async def test_attempt_gets_only_one_call(attempt, user):
 
 
 async def test_two_calls_at_once_start_only_one(attempt, user):
-    calls = [claim_call(attempt.id, user) for _ in range(2)]
-    results = await asyncio.gather(*calls, return_exceptions=True)
+    claims = [claim_call(attempt.id, user) for _ in range(2)]
+    results = await asyncio.gather(*claims, return_exceptions=True)
     assert sorted(type(result).__name__ for result in results) == [
         "HTTPException",
         "timedelta",
     ]
+
+
+@pytest.mark.parametrize("limit", ["user_minutes", "site_minutes"])
+async def test_calls_at_once_cannot_share_the_same_minutes(
+    user, claim, monkeypatch, limit
+):
+    monkeypatch.setattr(settings, limit, 1)
+    claims = [claim(user) for _ in range(3)]
+    results = await asyncio.gather(*claims, return_exceptions=True)
+    assert results.count(MINUTE) == 1
+
+
+async def test_postgres_locks_before_checking_the_minutes(user, claim, monkeypatch):
+    steps = []
+
+    async def execute_query(query):
+        steps.append(query)
+
+    async def check_caps(user):
+        steps.append("check")
+        return MINUTE
+
+    @asynccontextmanager
+    async def in_transaction():
+        capabilities = SimpleNamespace(dialect="postgres")
+        yield SimpleNamespace(capabilities=capabilities, execute_query=execute_query)
+
+    monkeypatch.setattr(calls, "in_transaction", in_transaction)
+    monkeypatch.setattr(calls, "check_caps", check_caps)
+    assert await claim(user) == MINUTE
+    assert steps == ["SELECT pg_advisory_xact_lock(112)", "check"]
 
 
 async def test_call_is_only_for_the_attempts_user(attempt, other):

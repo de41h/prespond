@@ -1,24 +1,28 @@
 import asyncio
 import json
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from sarvamai import AsyncSarvamAI
 
-from handlers import sarvam, scenarios
+from handlers import grading, sarvam, scenarios
 from handlers.grading import (
     CHECKLIST,
     LEVELS,
     NEEDS_NOTES,
     SAFETY_LEVELS,
     UNSAFE_CAP,
+    WEIGHTS,
     calculate_score,
     read,
 )
 from models import Attempt, Feedback, Grade, Scenario, Transcript
 from settings import settings
+from views import attempts
 
 ALL = "/api/attempts"
 TRANSCRIPT = {
@@ -128,6 +132,16 @@ async def test_unknown_attempt(client, sign_in, user, attempt_id, status):
     sign_in(user)
     assert (await client.get(f"{ALL}/{attempt_id}")).status_code == status
     assert (await client.post(f"{ALL}/{attempt_id}/grade")).status_code == status
+
+
+async def test_each_attempt_shows_its_own_details(client, sign_in, user, called):
+    scenario = await Scenario.create(
+        slug="z", title="Z", difficulty="easy", prompt="p"
+    )
+    another = await Attempt.create(user=user, scenario=scenario)
+    for attempt, slug in [(called, "s"), (another, "z")]:
+        seen = (await client.get(f"{ALL}/{attempt.id}")).json()
+        assert seen["scenario"]["slug"] == slug
 
 
 async def test_list_shows_only_own_attempts_newest_first(
@@ -257,6 +271,36 @@ async def test_grading_at_the_same_time_pays_once(called, grade, fake):
     assert parts(fake) == ["prism", "chat"]
 
 
+async def test_grading_one_attempt_leaves_the_others_alone(called, grade, fake):
+    now = datetime.now(UTC)
+    owner = {"user_id": called.user_id, "scenario_id": called.scenario_id}
+    busy = await Attempt.create(**owner, grading_at=now)
+    assert (await grade()).status_code == 200
+    await busy.refresh_from_db()
+    assert busy.grading_at == now and not busy.graded_at
+
+
+async def test_graded_attempt_cannot_be_claimed_again(called, grade, fake):
+    await grade()
+    with pytest.raises(HTTPException, check=lambda e: e.status_code == 503):
+        async with grading.claim_grading(called.id):
+            pass
+
+
+async def test_grade_saved_just_before_the_claim_is_not_paid_for_again(
+    called, grade, fake, monkeypatch
+):
+    @asynccontextmanager
+    async def claim_grading(attempt_id):
+        saved = Grade(checklist={}, score=100)
+        await Attempt.filter(id=attempt_id).update(grade=saved)
+        yield
+
+    monkeypatch.setattr(attempts, "claim_grading", claim_grading)
+    assert (await grade()).json()["feedback"] == FEEDBACK
+    assert parts(fake) == ["chat"]
+
+
 @pytest.mark.parametrize(
     ("minutes", "status"), [(4, 503), (6, 200)], ids=["running", "crashed"]
 )
@@ -274,10 +318,12 @@ async def test_only_a_crashed_grading_can_be_taken_over(
     ("broken", "retried"), [("prism", ["prism", "chat"]), ("chat", ["chat"])]
 )
 async def test_grading_carries_on_where_sarvam_failed(
-    client, called, grade, fake, broken, retried, error
+    client, called, grade, fake, broken, retried, error, caplog
 ):
     fake.broken, fake.error = broken, error
     assert (await grade()).status_code == 502
+    assert "Sarvam request failed" in caplog.text
+    assert settings.sarvam_api_key not in caplog.text
     seen = (await client.get(f"{ALL}/{called.id}")).json()
     assert seen["feedback"] is None and seen["scenario"]["prompt"] is None
     assert bool(seen["grade"]) == (broken == "chat")
@@ -363,6 +409,8 @@ async def test_unsafe_advice_caps_the_score(called, grade, fake, level, score):
 def test_checklist_is_ready_to_use():
     assert all(isinstance(item, str) for item in CHECKLIST.values())
     assert NEEDS_NOTES < CHECKLIST.keys()
+    assert WEIGHTS["safety"] == 0
+    assert all(weight > 0 for item, weight in WEIGHTS.items() if item != "safety")
     assert len(LEVELS) == len(SAFETY_LEVELS) == 5
     assert read("grade").count("@item") == 1
 
@@ -384,6 +432,7 @@ async def test_prism_gets_the_call_and_every_item(called, grade, fake):
 async def test_105b_gets_the_call_and_the_shape_of_the_feedback(called, grade, fake):
     await grade()
     sent = dict(fake.sent)["chat"]
+    assert sent["max_tokens"] == 4096
     schema = sent["response_format"]["json_schema"]
     assert schema["strict"] and schema["schema"] == Feedback.model_json_schema()
     assert list(schema["schema"]["$defs"]["FeedbackPoint"]["properties"])[0] == "quote"
@@ -418,18 +467,23 @@ async def test_only_the_operators_own_words_are_quoted(
 
 
 @pytest.mark.parametrize(
-    ("levels", "safety", "score"),
+    ("levels", "score"),
     [
-        ([1], 5, 0),
-        ([3], 5, 50),
-        ([5], 5, 100),
-        ([1, 5, 5], 5, 67),
-        ([5], 1, UNSAFE_CAP),
-        ([5], 2, UNSAFE_CAP),
-        ([5], 3, 100),
-        ([1], 1, 0),
+        ({}, 100),
+        (dict.fromkeys(CHECKLIST, 1) | {"safety": 5}, 0),
+        (dict.fromkeys(CHECKLIST, 3), 50),
+        (dict.fromkeys(CHECKLIST, 1), 0),
+        ({"location": 1}, 75),
+        ({"location": 3}, 88),
+        ({"contact": 1}, 95),
+        ({"location": 1, "people": 1}, 55),
+        ({"manner": 1}, 100),
+        ({"safety": 1}, UNSAFE_CAP),
+        ({"safety": 2}, UNSAFE_CAP),
+        ({"safety": 3}, 100),
     ],
 )
-def test_score_runs_from_0_to_100(levels, safety, score):
-    checklist = {str(item): level for item, level in enumerate(levels)}
-    assert calculate_score(checklist | {"safety": safety}) == score
+def test_score_uses_the_weights(monkeypatch, levels, score):
+    weights = {"location": 5, "people": 4, "dispatch": 10, "contact": 1}
+    monkeypatch.setattr(grading, "WEIGHTS", dict.fromkeys(CHECKLIST, 0) | weights)
+    assert calculate_score(dict.fromkeys(CHECKLIST, 5) | levels) == score

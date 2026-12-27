@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 import pytest
 
 from handlers import scenarios
+from handlers.grading import DATA
 from models import Attempt, Grade, Scenario, User
 
 INPUT = {"title": "Kitchen fire", "difficulty": "easy", "prompt": "secret"}
@@ -110,6 +111,12 @@ async def test_longest_input_fits_and_spaces_are_trimmed(client, sign_in, user):
     saved = await Scenario.get()
     assert (saved.title, saved.prompt) == ("a" * 100, "b" * 2567)
     assert len(saved.slug) <= 255
+
+
+async def test_shortest_input_fits(client, sign_in, user):
+    sign_in(user)
+    shortest = INPUT | {"title": "a", "prompt": "b"}
+    assert (await client.post(ALL, json=shortest)).status_code == 201
 
 
 @pytest.mark.parametrize("title", ["Kitchen fire", "रसोई में आग", "🔥", "../a?b#c"])
@@ -228,9 +235,9 @@ async def test_list_is_sorted_by_title(client, sign_in, user, scenario, mine):
 
 
 async def test_list_is_split_into_pages(client, sign_in, user, other, mine):
-    await Scenario.create(**INPUT, slug="hidden", user=other)
+    await Scenario(**INPUT, slug="hidden", user=other).save()
     for slug in ("b", "a"):
-        await Scenario.create(**INPUT, slug=slug, user=user)
+        await Scenario(**INPUT, slug=slug, user=user).save()
     sign_in(user)
     seen = []
     for page, count in [(1, 2), (2, 1), (3, 0)]:
@@ -259,6 +266,16 @@ async def test_finishing_shows_the_prompt_only_to_that_player(
     assert seen["prompt"] == "secret"
     sign_in(other)
     assert (await client.get(f"{ALL}/s")).json()["prompt"] is None
+
+
+async def test_scores_from_other_scenarios_do_not_count(
+    client, sign_in, user, other, shared, finish
+):
+    await finish(other, 40)
+    sign_in(other)
+    seen = (await client.get(MINE)).json()
+    assert (seen["players"], seen["average_score"]) == (0, None)
+    assert seen["prompt"] is None
 
 
 async def test_everyones_scores_are_averaged(client, sign_in, user, other, finish):
@@ -295,5 +312,6 @@ async def test_loading_leaves_other_scenarios_alone(mine, data):
 
 async def test_the_real_built_in_scenarios_load(db):
     await scenarios.load_data()
-    files = list(scenarios.BUILT_IN.glob("*.json"))
+    assert scenarios.BUILT_IN == DATA
+    files = list(DATA.glob("*.json"))
     assert await Scenario.all().count() == len(files)
