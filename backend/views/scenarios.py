@@ -15,11 +15,13 @@ from handlers.scenarios import (
 from models import Attempt, Difficulty, Scenario
 from models.base import StrictBaseModel
 
+NO_NULLS = r"^[^\x00]*$"
+
 
 class ScenarioInput(StrictBaseModel):
-    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=NO_NULLS)]
     difficulty: Difficulty
-    prompt: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2567)]
+    prompt: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2567, pattern=NO_NULLS)]
     private: bool = True
 
 
