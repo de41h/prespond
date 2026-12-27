@@ -1,4 +1,12 @@
-from models.attempt import Attempt, Feedback, FeedbackPoint, Grade, Message, Transcript
+from models.attempt import (
+    Attempt,
+    Feedback,
+    FeedbackPoint,
+    Grade,
+    Message,
+    Scene,
+    Transcript,
+)
 from models.scenario import Difficulty, Scenario
 from models.user import User
 
@@ -10,6 +18,7 @@ __all__ = [
     "Grade",
     "Message",
     "Scenario",
+    "Scene",
     "Transcript",
     "User",
 ]

@@ -3,8 +3,14 @@ from typing import Literal
 from tortoise import fields
 
 from models.base import StrictBaseModel, UUIDTimestampedModel
-from models.scenario import Scenario
+from models.scenario import Difficulty, Scenario
 from models.user import User
+
+
+class Scene(StrictBaseModel):
+    title: str
+    difficulty: Difficulty
+    prompt: str
 
 
 class Message(StrictBaseModel):
@@ -35,6 +41,7 @@ class Feedback(StrictBaseModel):
 class Attempt(UUIDTimestampedModel):
     user = fields.ForeignKey(User, related_name="attempts")
     scenario = fields.ForeignKey(Scenario, related_name="attempts", on_delete=fields.RESTRICT)
+    scene = fields.JSONField(field_type=Scene)
     transcript = fields.JSONField(field_type=Transcript, null=True)
     grade = fields.JSONField(field_type=Grade, null=True)
     feedback = fields.JSONField(field_type=Feedback, null=True)
