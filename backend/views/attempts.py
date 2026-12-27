@@ -1,0 +1,98 @@
+from datetime import UTC, datetime
+from uuid import UUID
+
+from fastapi import HTTPException, WebSocket
+from fastapi_pagination import Page
+from fastapi_pagination.ext.tortoise import apaginate
+
+from handlers.auth import CurrentUser
+from handlers.calls import check_caps, claim_call
+from handlers.grading import claim_grading, grade_call, write_feedback
+from handlers.scenarios import pick_scenario
+from models import Attempt, User
+from pipe.languages import LANGUAGES
+
+
+async def find_attempt(attempt_id: UUID, user: User) -> Attempt:
+    attempt = await Attempt.get_or_none(id=attempt_id, user=user).select_related("scenario")
+    if not attempt: raise HTTPException(404, "Attempt not found")
+    return attempt
+
+
+def show_attempt(attempt: Attempt) -> dict:
+    return {
+        "scenario": {
+            "slug": attempt.scenario.slug,
+            "title": attempt.scenario.title,
+            "prompt": attempt.scenario.prompt if attempt.graded_at else None,
+        },
+        "transcript": attempt.transcript,
+        "grade": attempt.grade,
+        "feedback": attempt.feedback,
+    }
+
+
+async def create_attempt(user: CurrentUser, scenario: str | None = None):
+    await check_caps(user)
+    picked = await pick_scenario(scenario, user)
+    attempt = await Attempt.create(user=user, scenario=picked)
+    return {"id": attempt.id, "prompt": picked.prompt}
+
+
+async def list_attempts(user: CurrentUser) -> Page[dict]:
+    return await apaginate(
+        Attempt.filter(user=user)
+        .order_by("-created_at", "-id")
+        .select_related("scenario"),
+        transformer=lambda attempts: [
+            {
+                "id": attempt.id,
+                "title": attempt.scenario.title,
+                "created_at": attempt.created_at,
+                "score": attempt.grade.score if attempt.grade else None,
+            }
+            for attempt in attempts
+        ],
+    )
+
+
+async def get_attempt(attempt_id: UUID, user: CurrentUser):
+    return show_attempt(await find_attempt(attempt_id, user))
+
+
+async def take_call(
+    websocket: WebSocket,
+    attempt_id: UUID,
+    user: CurrentUser,
+    language: str = "en-IN",
+):
+    from pipe.caller import make_transport, run_call
+
+    if language not in LANGUAGES: raise HTTPException(422, "Unknown language")
+    limit = await claim_call(attempt_id, user)
+    attempt = await find_attempt(attempt_id, user)
+    await websocket.accept()
+    transcript = None
+    try: transcript = await run_call(make_transport(websocket), attempt.scenario.prompt, attempt.scenario.difficulty, language, limit.total_seconds())
+    finally:
+        if transcript and transcript.messages:
+            attempt.transcript = transcript
+            attempt.ended_at = datetime.now(UTC)
+        else: attempt.started_at = None
+        await attempt.save()
+
+
+async def grade_attempt(attempt_id: UUID, user: CurrentUser):
+    attempt = await find_attempt(attempt_id, user)
+    if not attempt.started_at: raise HTTPException(409, "This attempt hasn't had a call yet")
+    if not attempt.transcript: raise HTTPException(503, "The transcript isn't ready yet, try again soon")
+    if attempt.graded_at: return show_attempt(attempt)
+    async with claim_grading(attempt_id):
+        attempt = await find_attempt(attempt_id, user)
+        if not attempt.grade:
+            attempt.grade = await grade_call(attempt.transcript, attempt.scenario.prompt)
+            await attempt.save()
+        attempt.feedback = await write_feedback(attempt.transcript, attempt.grade, attempt.scenario.prompt)
+        attempt.graded_at = datetime.now(UTC)
+        await attempt.save()
+    return show_attempt(attempt)
