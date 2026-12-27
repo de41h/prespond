@@ -35,13 +35,14 @@ from models import Message, Transcript
 from pipe.languages import LANGUAGES
 from settings import settings
 
-MAX_STALL = 15
+MAX_STALL = 30
 ROLES: dict[str, Literal["agent", "user"]] = {"assistant": "agent", "user": "user"}
 PICKED_UP = "(The operator has just picked up. Speak first.)"
 GONE_SILENT = "(The operator has gone silent. If they already ended the call, reply with `end_call` and no words. Otherwise ask if they are still there.)"
 
 
 async def end_call(params: FunctionCallParams):
+    """Hang up the phone when the operator ends the call."""
     await params.result_callback({"status": "ended"}, properties=FunctionCallResultProperties(run_llm=False))
     await params.llm.push_frame(EndWorkerFrame())
 
