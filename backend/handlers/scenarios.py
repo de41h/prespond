@@ -43,7 +43,7 @@ async def find_own_scenario(slug: str, user: User) -> Scenario:
 async def pick_scenario(slug: str | None, user: User) -> Scenario:
     if slug is not None:
         return await find_scenario(slug, user)
-    slugs = await visible_scenarios(user).values_list("slug", flat=True)
+    slugs = await visible_scenarios(user).filter(Q(user=None) | Q(user=user)).values_list("slug", flat=True)
     if not slugs:
         raise HTTPException(503, "No practice calls are ready yet")
     return await find_scenario(choice(slugs), user)
