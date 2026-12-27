@@ -3,7 +3,11 @@
   "regions": ["bom1"],
   "services": {
     "frontend": { "root": "frontend/" },
-    "backend": { "root": "backend/", "entrypoint": "main:app" }
+    "backend": {
+      "root": "backend/",
+      "entrypoint": "main:app",
+      "buildCommand": "if [ \"$VERCEL_ENV\" = production ]; then tortoise migrate; fi"
+    }
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
