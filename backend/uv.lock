@@ -849,6 +849,7 @@ dependencies = [
     { name = "itsdangerous" },
     { name = "pipecat-ai" },
     { name = "pydantic-settings" },
+    { name = "pyyaml" },
     { name = "sarvamai" },
     { name = "tortoise-orm", extra = ["asyncpg"] },
 ]
@@ -868,6 +869,7 @@ requires-dist = [
     { name = "itsdangerous", specifier = ">=2.2.0" },
     { name = "pipecat-ai", specifier = ">=1.18" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
+    { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "sarvamai", specifier = ">=0.1.52" },
     { name = "tortoise-orm", extras = ["asyncpg"], specifier = ">=1.2.0" },
 ]

@@ -10,6 +10,7 @@ dependencies = [
     "itsdangerous>=2.2.0",
     "pipecat-ai>=1.18",
     "pydantic-settings>=2.16.4",
+    "pyyaml>=6.0.5",
     "sarvamai>=0.1.52",
     "tortoise-orm[asyncpg]>=1.2.0",
 ]
