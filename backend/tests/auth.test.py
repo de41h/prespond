@@ -1,18 +1,21 @@
 import json
 import time
 from base64 import b64decode, b64encode
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 import httpx2
 import pytest
 from authlib.integrations.starlette_client import OAuthError
+from fastapi import HTTPException
 from itsdangerous import TimestampSigner
 from joserfc import jwt
 from joserfc.jwk import RSAKey
 
+from handlers import calls
 from handlers.auth import oauth
-from models import Attempt, User, UserSettings
+from models import Attempt, Scenario, User, UserSettings
 from settings import settings
 
 CALLBACK = "/api/auth/google/callback"
@@ -157,6 +160,96 @@ async def test_deleted_user_is_signed_out_and_their_attempts_go(
     await user.delete()
     assert (await client.get(ME)).status_code == 401
     assert not await Attempt.exists()
+
+
+@pytest.fixture
+async def account(client, google):
+    await client.get(CALLBACK)
+    return await User.get(google_id="1")
+
+
+@pytest.fixture
+def write(scene):
+    async def write(user, slug):
+        return await Scenario.create(**scene.model_dump(), slug=slug, user=user, private=False)
+
+    return write
+
+
+@pytest.fixture
+async def shared(account, write):
+    return await write(account, "shared")
+
+
+async def slugs(client):
+    return {item["slug"] for item in (await client.get("/api/scenarios")).json()["items"]}
+
+
+async def test_deleting_an_account_signs_it_out_everywhere(client, account):
+    elsewhere = cookie(settings.session_secret, account.id)
+    assert (await client.delete(ME)).status_code == 204
+    assert (await client.get(ME)).status_code == (await client.delete(ME)).status_code == 401
+    assert (await client.get(ME, headers=elsewhere)).status_code == 401
+
+
+async def test_deleting_an_account_erases_nothing(client, account, shared, scenario, scene):
+    await account.batch.add(scenario)
+    await Attempt.create(user=account, scenario=shared, scene=scene)
+    await client.delete(ME)
+    await shared.refresh_from_db()
+    assert (await User.get()).deleted and not shared.deleted
+    assert await Attempt.all().count() == await scenario.added_by.all().count() == 1
+
+
+async def test_signing_in_again_brings_everything_back(client, account, shared, write, scenario, scene):
+    gone = await write(account, "gone")
+    attempt = await Attempt.create(user=account, scenario=shared, scene=scene, started_at=datetime.now(UTC))
+    await client.put(SETTINGS, json={"push_to_talk": True, "talk_key": "KeyV"})
+    await client.delete(f"/api/scenarios/{gone.slug}")
+    before = (await client.get(ME)).json()
+    await client.delete(ME)
+    await client.get(CALLBACK)
+    assert (await client.get(ME)).json() == before
+    assert await slugs(client) == {"s", "shared"}
+    assert [item["id"] for item in (await client.get("/api/attempts")).json()["items"]] == [str(attempt.id)]
+
+
+async def test_scenarios_of_a_deleted_account_are_hidden(client, account, other, shared, scenario, scene, sign_in):
+    await other.batch.add(shared)
+    attempt = await Attempt.create(user=other, scenario=shared, scene=scene)
+    await client.delete(ME)
+    sign_in(other)
+    assert await slugs(client) == {"s"}
+    assert (await client.get("/api/scenarios/shared")).status_code == 404
+    assert (await client.post("/api/attempts?scenario=shared")).status_code == 404
+    assert (await client.get(f"/api/attempts/{attempt.id}")).json()["scenario"]["title"] == scene.title
+    await scenario.update_from_dict({"deleted": True}).save()
+    assert (await client.post("/api/attempts")).status_code == 503
+    account.deleted = False
+    await account.save()
+    assert await slugs(client) == {"shared"}
+    assert (await client.post("/api/attempts")).status_code == 201
+
+
+async def test_deleting_an_account_leaves_others_alone(client, account, other, write, sign_in):
+    await write(other, "theirs")
+    await client.delete(ME)
+    await other.refresh_from_db()
+    assert not other.deleted
+    sign_in(other)
+    assert await slugs(client) == {"theirs"}
+
+
+async def test_deleting_an_account_does_not_give_minutes_back(client, account, scenario, scene, monkeypatch):
+    now = datetime.now(UTC)
+    minute = timedelta(minutes=1)
+    await Attempt.create(user=account, scenario=scenario, scene=scene, started_at=now - minute, ended_at=now)
+    await client.delete(ME)
+    await client.get(CALLBACK)
+    for limit in ("user_minutes", "site_minutes"):
+        with monkeypatch.context() as patch, pytest.raises(HTTPException, check=lambda e: e.status_code == 429):
+            patch.setattr(settings, limit, 1)
+            await calls.check_caps(account)
 
 
 @pytest.mark.parametrize(

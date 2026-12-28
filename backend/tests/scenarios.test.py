@@ -2,6 +2,7 @@ import json
 from datetime import UTC, datetime
 
 import pytest
+from tortoise.exceptions import ValidationError
 
 from handlers import scenarios
 from handlers.grading import DATA
@@ -298,13 +299,45 @@ async def test_attempts_survive_a_scenario_turning_private(
     assert (await client.get(f"/api/attempts/{attempt['id']}")).status_code == 200
 
 
-async def test_deleting_a_user_keeps_their_scenario_for_others(
-    client, sign_in, user, other, shared
-):
-    await user.delete()
+@pytest.fixture
+async def full(shared, monkeypatch):
+    monkeypatch.setattr(scenarios, "MAX_SHARED", 1)
+
+
+async def test_only_so_many_scenarios_can_be_shared(client, sign_in, user, full):
+    sign_in(user)
+    refused = await client.post(ALL, json=PUBLIC)
+    assert refused.status_code == 409 and "up to 1 scenarios" in refused.json()["detail"]
+    assert await Scenario.all().count() == 1
+    made = await client.post(ALL, json=INPUT)
+    assert made.status_code == 201
+    url = f"{ALL}/{made.json()['slug']}"
+    assert (await client.put(url, json=PUBLIC | {"title": "New"})).status_code == 409
+    seen = (await client.get(url)).json()
+    assert (seen["title"], seen["private"]) == ("Kitchen fire", True)
+
+
+async def test_shared_scenario_can_be_edited_at_the_limit(client, sign_in, user, full):
+    sign_in(user)
+    assert (await client.put(MINE, json=PUBLIC | {"title": "New"})).status_code == 204
+    assert (await client.get(MINE)).json()["title"] == "New"
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE"])
+async def test_taking_a_scenario_back_makes_room(client, sign_in, user, full, method):
+    sign_in(user)
+    body = {"json": INPUT} if method == "PUT" else {}
+    assert (await client.request(method, MINE, **body)).status_code == 204
+    assert (await client.post(ALL, json=PUBLIC)).status_code == 201
+
+
+async def test_scenarios_of_others_do_not_use_up_the_limit(client, sign_in, other, scenario, full):
     sign_in(other)
-    assert (await client.get(MINE)).json()["user_id"] is None
-    assert (await client.put(MINE, json=INPUT)).status_code == 403
+    assert (await client.post(ALL, json=PUBLIC)).status_code == 201
+
+
+def test_fifty_scenarios_can_be_shared():
+    assert scenarios.MAX_SHARED == 50
 
 
 async def test_list_is_sorted_by_title(client, sign_in, user, scenario, mine):
@@ -377,15 +410,37 @@ async def test_built_in_scenarios_are_public_and_updated(db, data):
     ids=["broken", "no slug", "bad difficulty"],
 )
 async def test_bad_built_in_scenario_is_refused(db, data, text):
-    with pytest.raises((ValueError, KeyError)):
+    with pytest.raises((ValueError, ValidationError)):
         await data(text)
     assert not await Scenario.exists()
 
 
-async def test_loading_leaves_other_scenarios_alone(mine, data):
+@pytest.mark.parametrize("private", [True, False])
+async def test_loading_leaves_other_scenarios_alone(mine, data, private):
+    mine.private = private
+    await mine.save()
     await data(json.dumps(INPUT | {"slug": "s"}))
     await mine.refresh_from_db()
-    assert mine.private and await User.exists()
+    assert mine.private == private and not mine.deleted and await User.exists()
+
+
+async def test_removed_built_in_scenario_is_hidden_until_it_returns(client, sign_in, user, attempt, data):
+    sign_in(user)
+    await data(json.dumps(INPUT | {"slug": "new"}))
+    assert [item["slug"] for item in (await client.get(ALL)).json()["items"]] == ["new"]
+    assert (await client.post("/api/attempts?scenario=s")).status_code == 404
+    assert (await client.get(f"/api/attempts/{attempt.id}")).status_code == 200
+    old = attempt.scenario_id
+    await data(json.dumps(INPUT | {"slug": "s"}))
+    assert [item["slug"] for item in (await client.get(ALL)).json()["items"]] == ["s"]
+    assert (await Scenario.get(slug="s")).id == old
+
+
+async def test_failed_loading_hides_nothing(db, scenario, data):
+    with pytest.raises((ValueError, ValidationError)):
+        await data(json.dumps({"slug": "new"}))
+    await scenario.refresh_from_db()
+    assert not scenario.deleted
 
 
 async def test_the_real_built_in_scenarios_load(db):

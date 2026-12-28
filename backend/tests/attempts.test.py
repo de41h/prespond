@@ -341,6 +341,26 @@ async def test_editing_a_scenario_does_not_rename_old_attempts(client, edited):
     assert (await client.get(ALL)).json()["items"][0]["title"] == "T"
 
 
+@pytest.mark.parametrize("step", ["grade_call", "write_feedback"])
+async def test_grading_keeps_the_end_of_the_call(called, grade, fake, monkeypatch, step):
+    full = Transcript.model_validate({"messages": TRANSCRIPT["messages"] * 2})
+    ended = datetime.now(UTC)
+    real = getattr(attempts, step)
+
+    async def slow(*given):
+        await Attempt.all().update(transcript=full, ended_at=ended)
+        return await real(*given)
+
+    called.ended_at = None
+    await called.save()
+    monkeypatch.setattr(attempts, "LAST_WORDS", 0)
+    monkeypatch.setattr(attempts, step, slow)
+    assert (await grade()).status_code == 200
+    await called.refresh_from_db()
+    assert (called.transcript, called.ended_at) == (full, ended)
+    assert called.grade and called.feedback and called.graded_at
+
+
 async def test_grading_twice_pays_once(called, grade, fake):
     first = (await grade()).json()
     assert (await grade()).json() == first
