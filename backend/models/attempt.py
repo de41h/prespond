@@ -55,3 +55,4 @@ class Attempt(UUIDTimestampedModel):
     class Meta(UUIDTimestampedModel.Meta):
         abstract = False
         table = "attempts"
+        indexes = (("user_id", "created_at"), ("scenario_id",), ("started_at",))

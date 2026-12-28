@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
 class User(UUIDTimestampedModel):
     google_id = fields.CharField(max_length=255, unique=True)
+    onboarded = fields.BooleanField(default=False, db_default=False)
     batch: fields.ManyToManyRelation[Scenario]
 
     class Meta(UUIDTimestampedModel.Meta):

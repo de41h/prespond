@@ -20,8 +20,8 @@ class Scenario(UUIDTimestampedModel):
     title = fields.CharField(max_length=100)
     difficulty = fields.CharEnumField(Difficulty, max_length=10)
     prompt = fields.TextField()
-    private = fields.BooleanField(default=True)
-    deleted = fields.BooleanField(default=False)
+    private = fields.BooleanField(default=True, db_default=True)
+    deleted = fields.BooleanField(default=False, db_default=False)
     added_by = fields.ManyToManyField(User, related_name="batch", through="batches")
 
     class Meta(UUIDTimestampedModel.Meta):
