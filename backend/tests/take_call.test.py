@@ -10,7 +10,7 @@ from starlette.websockets import WebSocketDisconnect
 from tortoise import Tortoise
 
 import main
-from models import Attempt, Difficulty, Message, Scenario, Scene, Transcript, User
+from models import Attempt, Difficulty, Language, Message, Scenario, Scene, Transcript, User
 from pipe import caller
 from pipe.languages import LANGUAGES
 from settings import settings
@@ -129,7 +129,9 @@ def test_unknown_language_does_not_use_up_the_attempt(
     call, fake, reload, sign_in, user
 ):
     sign_in(user)
-    assert call("?language=xx") == 422
+    with pytest.raises(WebSocketDisconnect) as refusal:
+        call("?language=xx")
+    assert refusal.value.code == 1008
     assert fake.calls == [] and not reload().started_at
 
 
@@ -162,11 +164,16 @@ def test_call_cannot_be_repeated(call, fake, sign_in, user):
     assert len(fake.calls) == 1
 
 
-@pytest.mark.parametrize("language", LANGUAGES)
-def test_every_language_can_be_called(call, fake, sign_in, user, language):
+def test_every_language_has_a_voice():
+    assert set(Language) == LANGUAGES.keys()
+
+
+@pytest.mark.parametrize("language", Language)
+def test_every_language_can_be_called(call, fake, reload, sign_in, user, language):
     sign_in(user)
     assert call(f"?language={language}") is None
     assert [call[2] for call in fake.calls] == [language]
+    assert reload().language == language
 
 
 def test_empty_call_can_be_tried_again(call, fake, reload, sign_in, user):

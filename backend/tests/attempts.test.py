@@ -23,6 +23,7 @@ from handlers.grading import (
     read,
 )
 from models import Attempt, Feedback, FeedbackPoint, Grade, Scenario, Transcript
+from pipe.languages import LANGUAGES
 from settings import settings
 from views import attempts
 
@@ -36,9 +37,11 @@ TRANSCRIPT = {
 }
 FEEDBACK = {
     "good": [{"text": "Calm", "quote": "Where are you?"}],
-    "bad": [{"text": "Ask for a name", "quote": None}],
+    "bad": [],
     "tips": ["Slow down"],
 }
+POINT = {"text": "Ask for a name", "quote": None}
+NO_NAME = ["contact"]
 
 
 def answer(*chances):
@@ -56,7 +59,7 @@ def answers(level=5, keys=CHECKLIST):
 @pytest.fixture
 def fake(monkeypatch):
     fake = SimpleNamespace(
-        prism=answers(), chat=json.dumps(FEEDBACK), sent=[], blips=[], broken=None, error=None
+        prism=answers(), chat=json.dumps(FEEDBACK | {"bad": [POINT]}), sent=[], blips=[], broken=None, error=None
     )
 
     def reply(request):
@@ -448,6 +451,8 @@ async def test_a_blip_does_not_stop_grading(called, grade, fake, broken, monkeyp
     [
         None,
         json.dumps({"good": [], "bad": [], "tips": []}),
+        json.dumps(FEEDBACK | {"good": []}),
+        json.dumps(FEEDBACK | {"tips": []}),
         "",
         "Good job!",
         "{}",
@@ -560,16 +565,23 @@ async def test_105b_settings(chat):
     assert (chat["model"], chat["max_tokens"]) == ("sarvam-105b", 4096)
 
 
-async def test_105b_gets_our_rules_and_the_call(chat):
-    assert [message["role"] for message in chat["messages"]] == ["system", "user"]
-    assert chat["messages"][0]["content"] == read("feedback")
+@pytest.mark.parametrize("code", LANGUAGES)
+async def test_105b_gets_our_rules_in_the_language_of_the_call(called, grade, fake, code):
+    called.language = code
+    await called.save()
+    await grade()
+    messages = dict(fake.sent)["chat"]["messages"]
+    assert [message["role"] for message in messages] == ["system", "user"]
+    assert messages[0]["content"] == read("feedback").replace("@language", LANGUAGES[code][0])
+    assert "@language" not in messages[0]["content"]
 
 
 async def test_105b_gets_the_whole_call(chat):
     assert json.loads(chat["messages"][1]["content"]) == {
         "transcript": "agent: मदद!\nuser: Where are you?",
         "scenario": "secret",
-        "grades": "\n".join(f"5: {item}" for item in CHECKLIST.values()),
+        "did_well": [item for key, item in CHECKLIST.items() if key != "safety"],
+        "missed": [],
         "notes": f"{read('aid')}\n{read('protocol')}",
     }
 
@@ -578,9 +590,60 @@ async def test_105b_gets_indian_scripts_unescaped(chat):
     assert "मदद!" in chat["messages"][1]["content"]
 
 
-async def test_105b_must_answer_in_our_shape(chat):
-    schema = {"name": "feedback", "strict": True, "schema": Feedback.model_json_schema()}
-    assert chat["response_format"] == {"type": "json_schema", "json_schema": schema}
+async def test_105b_hears_what_was_missed_with_the_worst_first(called, grade, fake):
+    low = ["contact", "people", "location", "safety"]
+    fake.prism = answers(4) | answers(3, low)
+    await grade()
+    call = json.loads(dict(fake.sent)["chat"]["messages"][1]["content"])
+    assert call["missed"] == [CHECKLIST[key] for key in ("safety", "location", "people", "contact")]
+    assert call["did_well"] == [item for key, item in CHECKLIST.items() if key not in low]
+
+
+@pytest.mark.parametrize(
+    ("level", "good", "bad"), [(5, (1, 3), (0, 0)), (1, (0, 0), (1, 3))], ids=["perfect", "hopeless"]
+)
+async def test_105b_must_fill_only_the_lists_that_fit(called, grade, fake, level, good, bad):
+    fake.prism = answers(level)
+    fake.chat = json.dumps({"good": [POINT] * 5, "bad": [POINT] * 5, "tips": ["T"] * 5})
+    feedback = (await grade()).json()["feedback"]
+    assert [len(feedback[name]) for name in ("good", "bad", "tips")] == [good[1], bad[1], 3]
+    shape = dict(fake.sent)["chat"]["response_format"]
+    assert shape["type"] == "json_schema" and shape["json_schema"]["strict"]
+    schema = Feedback.model_json_schema()
+    for name, (least, most) in {"good": good, "bad": bad, "tips": (1, 3)}.items():
+        schema["properties"][name] |= {"minItems": least, "maxItems": most}
+    assert shape["json_schema"]["schema"] == schema
+
+
+async def test_missing_criticism_can_be_retried(called, grade, fake):
+    fake.prism = answers() | answers(1, NO_NAME)
+    fake.chat = json.dumps(FEEDBACK)
+    assert (await grade()).status_code == 502
+    fake.chat = json.dumps(FEEDBACK | {"bad": [POINT]})
+    assert (await grade()).json()["feedback"]["bad"] == [POINT]
+
+
+async def test_feedback_saved_before_with_blank_lists_still_opens(client, called):
+    called.feedback = Feedback(good=[], bad=[], tips=[])
+    await called.save()
+    assert (await client.get(f"{ALL}/{called.id}")).json()["feedback"] == {"good": [], "bad": [], "tips": []}
+
+
+@pytest.mark.parametrize(
+    ("chances", "level"),
+    [
+        ((0.24, 0.34, 0.06, 0.07, 0.3), 2),
+        ((0.3, 0.2, 0.05, 0.05, 0.4), 1),
+        ((0.3, 0.1, 0.1, 0.1, 0.4), 5),
+        ((0.04, 0.04, 0.02, 0.03, 0.87), 5),
+        ((0.1, 0.1, 0.5, 0.1, 0.2), 3),
+    ],
+)
+async def test_split_votes_for_unsafe_advice_are_counted_together(called, grade, fake, chances, level):
+    fake.prism = answers() | {"safety": answer(*chances)}
+    graded = (await grade()).json()["grade"]
+    assert graded["checklist"]["safety"] == level
+    assert graded["score"] == (UNSAFE_CAP if level < 3 else 100)
 
 
 def test_feedback_finds_the_quote_before_writing_about_it():
@@ -597,18 +660,21 @@ def test_prompts_waste_no_tokens_on_hidden_notes(name):
     [
         ("Where are you?", "Where are you?"),
         ("Where", "Where"),
+        ("user: Where are you?", "Where are you?"),
         ("Calm down!", None),
         ("मदद!", None),
         ("", None),
+        ("user:", None),
         (None, None),
     ],
-    ids=["whole", "part", "made up", "caller's words", "empty", "none"],
+    ids=["whole", "part", "labelled", "made up", "caller's words", "empty", "only a label", "none"],
 )
 async def test_only_the_operators_own_words_are_quoted(
     called, grade, fake, quote, shown
 ):
     point = {"quote": quote, "text": "T"}
-    fake.chat = json.dumps({"good": [point], "bad": [point], "tips": []})
+    fake.prism = answers() | answers(1, NO_NAME)
+    fake.chat = json.dumps({"good": [point], "bad": [point], "tips": ["T"]})
     feedback = (await grade()).json()["feedback"]
     assert [p["quote"] for p in feedback["good"] + feedback["bad"]] == [shown] * 2
 
