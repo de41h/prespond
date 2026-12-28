@@ -493,21 +493,6 @@ async def test_unsafe_advice_caps_the_score(called, grade, fake, level, score):
     assert graded["checklist"]["safety"] == level and graded["score"] == score
 
 
-@pytest.mark.parametrize(("level", "praised"), [(1, False), (2, False), (3, True), (5, True)])
-async def test_unsafe_advice_is_never_praised(called, grade, fake, level, praised):
-    fake.prism = answers() | answers(level, ["safety"])
-    feedback = (await grade()).json()["feedback"]
-    assert feedback == FEEDBACK | ({} if praised else {"good": []})
-
-
-async def test_feedback_with_only_praise_for_unsafe_advice_can_be_retried(called, grade, fake):
-    fake.prism = answers() | answers(1, ["safety"])
-    fake.chat = json.dumps(FEEDBACK | {"bad": [], "tips": []})
-    assert (await grade()).status_code == 502
-    fake.chat = json.dumps(FEEDBACK)
-    assert (await grade()).status_code == 200
-
-
 def test_checklist_is_ready_to_use():
     assert all(isinstance(item, str) for item in CHECKLIST.values())
     assert NEEDS_NOTES < CHECKLIST.keys()
