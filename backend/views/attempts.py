@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -9,8 +10,10 @@ from handlers.auth import CurrentUser
 from handlers.calls import LOST_CALL, check_caps, claim_call
 from handlers.grading import claim_grading, grade_call, write_feedback
 from handlers.scenarios import pick_scenario
-from models import Attempt, Scene, User
+from models import Attempt, Scene, Transcript, User
 from pipe.languages import LANGUAGES
+
+LAST_WORDS = 3
 
 
 async def find_attempt(attempt_id: UUID, user: User) -> Attempt:
@@ -70,16 +73,18 @@ async def take_call(
     if language not in LANGUAGES: raise HTTPException(422, "Unknown language")
     limit = await claim_call(attempt_id, user)
     attempt = await find_attempt(attempt_id, user)
-    transcript = None
+
+    async def save(transcript: Transcript):
+        attempt.transcript = transcript if transcript.messages else None
+        await attempt.save(update_fields=["transcript"])
+
     try:
         await websocket.accept()
-        transcript = await run_call(make_transport(websocket), attempt.scene.prompt, attempt.scene.difficulty, language, limit.total_seconds())
+        await save(await run_call(make_transport(websocket), attempt.scene.prompt, attempt.scene.difficulty, language, limit.total_seconds(), save))
     finally:
-        if transcript and transcript.messages:
-            attempt.transcript = transcript
-            attempt.ended_at = datetime.now(UTC)
+        if attempt.transcript: attempt.ended_at = datetime.now(UTC)
         else: attempt.started_at = None
-        await attempt.save()
+        await attempt.save(update_fields=["transcript", "started_at", "ended_at"])
 
 
 async def grade_attempt(attempt_id: UUID, user: CurrentUser):
@@ -88,6 +93,7 @@ async def grade_attempt(attempt_id: UUID, user: CurrentUser):
     if not attempt.transcript and datetime.now(UTC) - attempt.started_at > LOST_CALL: raise HTTPException(410, "This call was lost, please start a new one")
     if not attempt.transcript: raise HTTPException(503, "The transcript isn't ready yet, try again soon")
     if attempt.graded_at: return show_attempt(attempt)
+    if not attempt.ended_at: await asyncio.sleep(LAST_WORDS)
     async with claim_grading(attempt_id):
         attempt = await find_attempt(attempt_id, user)
         if not attempt.grade:

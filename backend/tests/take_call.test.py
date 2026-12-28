@@ -61,10 +61,14 @@ def attempt(server, user):
 
 @pytest.fixture
 def fake(monkeypatch):
-    fake = SimpleNamespace(transcript=SAID, error=None, calls=[])
+    fake = SimpleNamespace(transcript=SAID, said=[], error=None, calls=[])
 
-    async def run_call(transport, scene, difficulty, language, max_seconds):
+    async def run_call(transport, scene, difficulty, language, max_seconds, save):
         fake.calls.append((scene, difficulty, language, max_seconds))
+        for transcript in fake.said:
+            await save(transcript)
+            saved = await Attempt.get()
+            assert saved.transcript == transcript and saved.started_at and not saved.ended_at
         if fake.error:
             raise fake.error
         await transport.close()
@@ -192,6 +196,44 @@ def test_crashed_call_can_be_tried_again(call, fake, reload, sign_in, user):
     fake.error = None
     assert call() is None
     assert reload().transcript == SAID
+
+
+def test_call_is_saved_as_it_runs(call, fake, reload, sign_in, user):
+    sign_in(user)
+    fake.said = [SAID, Transcript(messages=SAID.messages * 2)]
+    fake.transcript = Transcript(messages=SAID.messages * 3)
+    call()
+    saved = reload()
+    assert saved.transcript == fake.transcript and saved.ended_at
+
+
+def test_crashed_call_keeps_what_was_saved(call, fake, reload, sign_in, user):
+    sign_in(user)
+    fake.said, fake.error = [SAID], RuntimeError("no")
+    with pytest.raises(RuntimeError):
+        call()
+    saved = reload()
+    assert saved.transcript == SAID and saved.started_at and saved.ended_at
+
+
+def test_broken_call_can_be_tried_again_even_if_it_was_saved(call, fake, reload, sign_in, user):
+    sign_in(user)
+    fake.said, fake.transcript = [SAID], SILENCE
+    call()
+    saved = reload()
+    assert not (saved.started_at or saved.ended_at or saved.transcript)
+
+
+def test_late_last_save_does_not_wipe_the_grade(call, fake, reload, sign_in, user, monkeypatch):
+    async def run_call(transport, *_):
+        await transport.close()
+        await Attempt.all().update(graded_at=datetime.now(UTC))
+        return SAID
+
+    sign_in(user)
+    monkeypatch.setattr(caller, "run_call", run_call)
+    call()
+    assert reload().graded_at
 
 
 def test_connection_lost_before_the_call_can_be_tried_again(

@@ -87,7 +87,7 @@ def fake(monkeypatch):
 
 @pytest.fixture
 async def called(attempt, sign_in, user):
-    attempt.started_at = datetime.now(UTC)
+    attempt.started_at = attempt.ended_at = datetime.now(UTC)
     attempt.transcript = Transcript.model_validate(TRANSCRIPT)
     await attempt.save()
     sign_in(user)
@@ -254,7 +254,7 @@ async def test_grading_needs_a_call(sign_in, user, grade, fake):
     ("ago", "status"), [(LOST_CALL - MARGIN, 503), (LOST_CALL + MARGIN, 410)], ids=["running", "lost"]
 )
 async def test_grading_needs_a_transcript(called, grade, fake, ago, status):
-    called.transcript = None
+    called.transcript = called.ended_at = None
     called.started_at = datetime.now(UTC) - ago
     await called.save()
     assert (await grade()).status_code == status
@@ -265,6 +265,27 @@ async def test_old_call_with_a_transcript_can_be_graded(called, grade, fake):
     called.started_at = datetime.now(UTC) - 2 * LOST_CALL
     await called.save()
     assert (await grade()).status_code == 200
+
+
+@pytest.mark.parametrize("ended", [True, False], ids=["last save lands", "last save lost"])
+async def test_call_without_an_end_is_graded_after_a_moment(called, grade, fake, monkeypatch, ended):
+    async def sleep(seconds):
+        waits.append(seconds)
+        if ended:
+            await Attempt.all().update(transcript=full, ended_at=datetime.now(UTC))
+
+    waits = []
+    full = Transcript.model_validate({"messages": TRANSCRIPT["messages"] * 2})
+    called.ended_at = None
+    await called.save()
+    monkeypatch.setattr(attempts, "asyncio", SimpleNamespace(sleep=sleep))
+    graded = await grade()
+    assert graded.status_code == 200 and waits == [attempts.LAST_WORDS]
+    expected = full.model_dump() if ended else TRANSCRIPT
+    assert graded.json()["transcript"] == expected
+    assert dict(fake.sent)["prism"]["state"]["transcript"] == expected["messages"]
+    await grade()
+    assert len(waits) == 1
 
 
 async def test_used_up_minutes_do_not_stop_grading(called, grade, fake, monkeypatch):
@@ -470,6 +491,21 @@ async def test_unsafe_advice_caps_the_score(called, grade, fake, level, score):
     fake.prism = answers() | answers(level, ["safety"])
     graded = (await grade()).json()["grade"]
     assert graded["checklist"]["safety"] == level and graded["score"] == score
+
+
+@pytest.mark.parametrize(("level", "praised"), [(1, False), (2, False), (3, True), (5, True)])
+async def test_unsafe_advice_is_never_praised(called, grade, fake, level, praised):
+    fake.prism = answers() | answers(level, ["safety"])
+    feedback = (await grade()).json()["feedback"]
+    assert feedback == FEEDBACK | ({} if praised else {"good": []})
+
+
+async def test_feedback_with_only_praise_for_unsafe_advice_can_be_retried(called, grade, fake):
+    fake.prism = answers() | answers(1, ["safety"])
+    fake.chat = json.dumps(FEEDBACK | {"bad": [], "tips": []})
+    assert (await grade()).status_code == 502
+    fake.chat = json.dumps(FEEDBACK)
+    assert (await grade()).status_code == 200
 
 
 def test_checklist_is_ready_to_use():

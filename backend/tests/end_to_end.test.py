@@ -282,7 +282,10 @@ def wait_until(check):
 
 def transcript(browser, attempt):
     def check():
-        return browser.get(f"{ATTEMPTS}/{attempt}").json()["transcript"]
+        path = main.TORTOISE_ORM["connections"]["default"].removeprefix("sqlite://")
+        with sqlite3.connect(path) as db:
+            [ended] = db.execute("SELECT ended_at FROM attempts WHERE id = ?", [attempt]).fetchone()
+        return ended and browser.get(f"{ATTEMPTS}/{attempt}").json()["transcript"]
 
     return wait_until(check)["messages"]
 

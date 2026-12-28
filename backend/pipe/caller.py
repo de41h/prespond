@@ -1,8 +1,11 @@
 import asyncio
+import sys
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from typing import Literal
 
 from fastapi import WebSocket
+from loguru import logger
 from pipecat.frames.frames import (
     EndWorkerFrame,
     FunctionCallResultProperties,
@@ -35,14 +38,16 @@ from models import Message, Transcript
 from pipe.languages import LANGUAGES
 from settings import settings
 
+logger.configure(handlers=[{"sink": sys.stderr, "level": "INFO"}])
+
 MAX_STALL = 30
 ROLES: dict[str, Literal["agent", "user"]] = {"assistant": "agent", "user": "user"}
 PICKED_UP = "(The operator has just picked up. Speak first.)"
-GONE_SILENT = "(The operator has gone silent. If they already ended the call, reply with `end_call` and no words. Otherwise ask if they are still there.)"
+GONE_SILENT = "(The operator has gone silent. If they already ended the call, use the `end_call` tool and say nothing. Otherwise ask if they are still there.)"
 
 
 async def end_call(params: FunctionCallParams):
-    """Hang up the phone when the operator ends the call."""
+    """Hang up the phone. Use it as soon as the operator says, in any words, that they are leaving or that the call is over."""
     await params.result_callback({"status": "ended"}, properties=FunctionCallResultProperties(run_llm=False))
     await params.llm.push_frame(EndWorkerFrame())
 
@@ -59,7 +64,7 @@ def make_transport(websocket: WebSocket) -> BaseTransport:
     )
 
 
-async def run_call(transport: BaseTransport, scene: str, difficulty: str, language: str, max_seconds: float) -> Transcript:
+async def run_call(transport: BaseTransport, scene: str, difficulty: str, language: str, max_seconds: float, save: Callable[[Transcript], Awaitable[None]]) -> Transcript:
     api_key = settings.sarvam_api_key
     language_name, voice = LANGUAGES[language]
     prompt = read("call").replace("@difficulty", difficulty).replace("@prompt", scene)
@@ -112,7 +117,9 @@ async def run_call(transport: BaseTransport, scene: str, difficulty: str, langua
     async def on_user_turn_started(*_): quiet.clear()
 
     @user.event_handler("on_user_turn_stopped")
-    async def on_user_turn_stopped(*_): quiet.set()
+    async def on_user_turn_stopped(*_):
+        quiet.set()
+        await save(get_transcript(context))
 
     @user.event_handler("on_user_turn_idle")
     async def on_user_turn_idle(*_): await cue(GONE_SILENT)

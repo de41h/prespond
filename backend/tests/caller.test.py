@@ -1,5 +1,7 @@
 import asyncio
 import signal
+import subprocess
+import sys
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -57,6 +59,7 @@ class PassThrough(FrameProcessor):
 class FakeTransport(BaseTransport):
     def __init__(self):
         super().__init__()
+        self.saved = []
         self.ends = PassThrough(), PassThrough()
         self._register_event_handler("on_client_connected")
         self._register_event_handler("on_client_disconnected")
@@ -68,7 +71,10 @@ class FakeTransport(BaseTransport):
         return self.ends[1]
 
     def dial(self, *args):
-        self.call = asyncio.create_task(caller.run_call(self, *args))
+        self.call = asyncio.create_task(caller.run_call(self, *args, self.save))
+
+    async def save(self, transcript):
+        self.saved.append(transcript.messages)
 
     async def pick_up(self):
         await self._call_event_handler("on_client_connected", None)
@@ -183,6 +189,30 @@ async def ask(fake, transport, answered=True):
 async def test_caller_speaks_first(dial, fake):
     await dial()
     assert fake.sent == [[{"role": "developer", "content": caller.PICKED_UP}]]
+
+
+async def test_each_question_is_saved_at_once(dial, fake):
+    transport = await dial()
+    fake.stalled = True
+    await ask(fake, transport, answered=False)
+    await until(lambda: transport.saved)
+    assert transport.saved == [[CRY, WHERE]] and not transport.call.done()
+
+
+async def test_failed_save_does_not_end_the_call(dial, fake, monkeypatch):
+    transport = await dial()
+    monkeypatch.setattr(transport, "saved", None)
+    await ask(fake, transport)
+    await ask(fake, transport)
+    await transport.hang_up()
+    assert len(await finish(transport)) == 5
+
+
+def test_debug_lines_are_not_logged(capfd):
+    run = "from pipe import caller; caller.logger.debug('noise'); caller.logger.info('news')"
+    subprocess.run([sys.executable, "-c", run], check=True)
+    logged = capfd.readouterr().err
+    assert "news" in logged and "noise" not in logged
 
 
 async def test_opening_is_kept(dial):
