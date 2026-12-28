@@ -34,6 +34,8 @@ SAFETY_LEVELS = [
 NEEDS_NOTES = {"instructions", "safety"}
 UNSAFE_LEVEL = 2
 UNSAFE_CAP = 40
+GOOD_LEVEL = 4
+MAX_POINTS = 3
 
 
 @asynccontextmanager
@@ -60,6 +62,12 @@ def likely_level(probabilities: dict[str, float]) -> int:
     return int(max(probabilities, key=probabilities.__getitem__)) + 1
 
 
+def safety_level(probabilities: dict[str, float]) -> int:
+    unsafe = {level: chance for level, chance in probabilities.items() if int(level) < UNSAFE_LEVEL}
+    rest = [chance for level, chance in probabilities.items() if level not in unsafe]
+    return likely_level(unsafe if sum(unsafe.values()) > max(rest, default=0) else probabilities)
+
+
 async def grade_call(transcript: Transcript, scene: str) -> Grade:
     prompt = read("grade")
     questions = {
@@ -73,30 +81,45 @@ async def grade_call(transcript: Transcript, scene: str) -> Grade:
     state = {"scene": scene, "transcript": transcript.model_dump()["messages"]}
     answers = await sarvam.ask_prism(state, questions)
     try:
-        checklist = {key: likely_level(answers[key].probabilities) for key in CHECKLIST}
+        checklist = {key: (safety_level if key == "safety" else likely_level)(answers[key].probabilities) for key in CHECKLIST}
         return Grade.model_validate(
             {"checklist": checklist, "score": calculate_score(checklist)}
         )
     except (KeyError, ValueError): raise HTTPException(502, "Couldn't grade your call, please try again")
 
 
-async def write_feedback(transcript: Transcript, grade: Grade, scene: str) -> Feedback:
+def feedback_schema(expected: dict[str, bool]) -> dict:
+    schema = Feedback.model_json_schema()
+    for name, needed in expected.items(): schema["properties"][name] |= {"minItems": int(needed), "maxItems": MAX_POINTS * needed}
+    return schema
+
+
+async def write_feedback(transcript: Transcript, grade: Grade, scene: str, language: str) -> Feedback:
+    levels = grade.checklist
+    did_well = [CHECKLIST[key] for key, level in levels.items() if level >= GOOD_LEVEL and key != "safety"]
+    missed = [CHECKLIST[key] for key in sorted(levels, key=lambda key: (key != "safety", -WEIGHTS[key])) if levels[key] < GOOD_LEVEL]
+    expected = {"good": bool(did_well), "bad": bool(missed), "tips": True}
     call = {
         "transcript": "\n".join(f"{message.role}: {message.content}" for message in transcript.messages),
         "scenario": scene,
-        "grades": "\n".join(f"{level}: {CHECKLIST[key]}" for key, level in grade.checklist.items()),
+        "did_well": did_well,
+        "missed": missed,
         "notes": f"{read('aid')}\n{read('protocol')}",
     }
     reply = await sarvam.ask_105b(
-        read("feedback"),
+        read("feedback").replace("@language", language),
         json.dumps(call, ensure_ascii=False),
         "feedback",
-        Feedback.model_json_schema(),
+        feedback_schema(expected),
     )
     try: feedback = Feedback.model_validate_json(reply)
     except ValidationError: raise HTTPException(502, "Couldn't write your feedback, please try again")
-    if not (feedback.good or feedback.bad or feedback.tips): raise HTTPException(502, "Couldn't write your feedback, please try again")
+    for name, needed in expected.items():
+        points = getattr(feedback, name)[:MAX_POINTS * needed]
+        if needed and not points: raise HTTPException(502, "Couldn't write your feedback, please try again")
+        setattr(feedback, name, points)
     said = [message.content for message in transcript.messages if message.role == "user"]
     for point in feedback.good + feedback.bad:
+        point.quote = (point.quote or "").removeprefix("user:").strip()
         if not point.quote or not any(point.quote in words for words in said): point.quote = None
     return feedback
