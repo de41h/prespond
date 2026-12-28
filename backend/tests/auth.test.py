@@ -252,19 +252,22 @@ async def test_deleting_an_account_does_not_give_minutes_back(client, account, s
             await calls.check_caps(account)
 
 
-@pytest.mark.parametrize(
-    ("error", "status"), [("access_denied", 307), ("invalid_grant", 400)]
-)
-async def test_unfinished_sign_in_creates_no_user(client, google, error, status):
+def sent_home(reply):
+    return (reply.status_code, reply.headers["location"]) == (307, "/")
+
+
+@pytest.mark.parametrize("error", ["access_denied", "invalid_grant"])
+async def test_unfinished_sign_in_creates_no_user(client, google, error):
     google.error = error
-    assert (await client.get(CALLBACK)).status_code == status
+    assert sent_home(await client.get(CALLBACK))
     assert (await client.get(ME)).status_code == 401
     assert not await User.exists()
 
 
 @pytest.mark.parametrize("params", [{}, {"state": "x", "code": "y"}])
 async def test_forged_callback_is_refused(client, params):
-    assert (await client.get(CALLBACK, params=params)).status_code == 400
+    assert sent_home(await client.get(CALLBACK, params=params))
+    assert (await client.get(ME)).status_code == 401
     assert not await User.exists()
 
 
@@ -336,20 +339,23 @@ async def test_google_is_sent_our_secret_and_address(client, come_back, real_goo
 )
 async def test_untrusted_google_answer_signs_nobody_in(client, come_back, real_google, lie):
     vars(real_google).update(lie)
-    assert (await client.get(CALLBACK, params=await come_back())).status_code == 400
+    assert sent_home(await client.get(CALLBACK, params=await come_back()))
     assert (await client.get(ME)).status_code == 401
     assert not await User.exists()
 
 
-async def test_sign_in_link_works_only_once(client, come_back):
+async def test_sign_in_link_works_only_once(client, come_back, real_google):
     link = await come_back()
     await client.get(CALLBACK, params=link)
-    assert (await client.get(CALLBACK, params=link)).status_code == 400
+    real_google.asked = None
+    assert sent_home(await client.get(CALLBACK, params=link))
+    assert real_google.asked is None
     assert (await client.get(ME)).status_code == 200
 
 
 async def test_sign_in_link_works_only_in_its_own_browser(client, come_back):
     link = await come_back()
     client.cookies.clear()
-    assert (await client.get(CALLBACK, params=link)).status_code == 400
+    assert sent_home(await client.get(CALLBACK, params=link))
+    assert (await client.get(ME)).status_code == 401
     assert not await User.exists()

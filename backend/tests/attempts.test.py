@@ -592,11 +592,21 @@ async def test_105b_gets_indian_scripts_unescaped(chat):
 
 async def test_105b_hears_what_was_missed_with_the_worst_first(called, grade, fake):
     low = ["contact", "people", "location", "safety"]
-    fake.prism = answers(4) | answers(3, low)
+    fake.prism = answers(4) | answers(3, low) | answers(2, ["safety"])
     await grade()
     call = json.loads(dict(fake.sent)["chat"]["messages"][1]["content"])
     assert call["missed"] == [CHECKLIST[key] for key in ("safety", "location", "people", "contact")]
     assert call["did_well"] == [item for key, item in CHECKLIST.items() if key not in low]
+
+
+@pytest.mark.parametrize(("level", "missed"), [(1, True), (2, True), (3, False), (4, False), (5, False)])
+async def test_only_unsafe_advice_is_criticised(called, grade, fake, level, missed):
+    fake.prism = answers() | answers(level, ["safety"])
+    fake.chat = json.dumps(FEEDBACK | {"bad": [POINT]})
+    assert (await grade()).json()["feedback"]["bad"] == [POINT] * missed
+    call = json.loads(dict(fake.sent)["chat"]["messages"][1]["content"])
+    assert call["missed"] == [CHECKLIST["safety"]] * missed
+    assert CHECKLIST["safety"] not in call["did_well"]
 
 
 @pytest.mark.parametrize(
@@ -644,6 +654,10 @@ async def test_split_votes_for_unsafe_advice_are_counted_together(called, grade,
     graded = (await grade()).json()["grade"]
     assert graded["checklist"]["safety"] == level
     assert graded["score"] == (UNSAFE_CAP if level < 3 else 100)
+
+
+def test_feedback_prompt_names_the_safety_item():
+    assert f'"{CHECKLIST["safety"].rstrip(".")}"' in read("feedback")
 
 
 def test_feedback_finds_the_quote_before_writing_about_it():
