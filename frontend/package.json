@@ -8,10 +8,13 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@astrojs/svelte": "^9.1.7",
-    "@pipecat-ai/client-js": "^1.20.0",
-    "@pipecat-ai/websocket-transport": "^1.9.1",
-    "astro": "^7.5.3",
-    "svelte": "^5.63.0"
+    "@astrojs/svelte": "9.1.7",
+    "@pipecat-ai/client-js": "1.20.0",
+    "@pipecat-ai/websocket-transport": "1.9.1",
+    "astro": "7.5.3",
+    "svelte": "5.63.0"
+  },
+  "engines": {
+    "node": "26.x"
   }
 }
