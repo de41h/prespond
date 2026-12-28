@@ -10,7 +10,7 @@ from handlers.auth import CurrentUser
 from handlers.calls import LOST_CALL, check_caps, claim_call
 from handlers.grading import claim_grading, grade_call, write_feedback
 from handlers.scenarios import pick_scenario
-from models import Attempt, Scene, Transcript, User
+from models import Attempt, Language, Scene, Transcript, User
 from pipe.languages import LANGUAGES
 
 LAST_WORDS = 3
@@ -67,17 +67,17 @@ async def take_call(
     websocket: WebSocket,
     attempt_id: UUID,
     user: CurrentUser,
-    language: str = "en-IN",
+    language: Language = Language.ENGLISH,
 ):
     from pipe.caller import make_transport, run_call
 
-    if language not in LANGUAGES: raise HTTPException(422, "Unknown language")
     limit = await claim_call(attempt_id, user)
     attempt = await find_attempt(attempt_id, user)
+    attempt.language = language
 
     async def save(transcript: Transcript):
         attempt.transcript = transcript if transcript.messages else None
-        await attempt.save(update_fields=["transcript"])
+        await attempt.save(update_fields=["transcript", "language"])
 
     try:
         await websocket.accept()
@@ -101,7 +101,7 @@ async def grade_attempt(attempt_id: UUID, user: CurrentUser):
         if not attempt.grade:
             attempt.grade = await grade_call(attempt.transcript, attempt.scene.prompt)
             await attempt.save(update_fields=["grade"])
-        attempt.feedback = await write_feedback(attempt.transcript, attempt.grade, attempt.scene.prompt)
+        attempt.feedback = await write_feedback(attempt.transcript, attempt.grade, attempt.scene.prompt, LANGUAGES[attempt.language][0])
         attempt.graded_at = datetime.now(UTC)
         await attempt.save(update_fields=["feedback", "graded_at"])
     return show_attempt(attempt)
