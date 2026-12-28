@@ -5,15 +5,23 @@
   import { prefersReducedMotion } from "svelte/motion";
   import { fly } from "svelte/transition";
   import { api, grade } from "./api.js";
-  import Board from "./Board.svelte";
+  import Attempts from "./Attempts.svelte";
+  import Home from "./Home.svelte";
   import { LANGUAGES } from "./languages.js";
   import Mark from "./Mark.svelte";
+  import Marketplace from "./Marketplace.svelte";
+  import Nav from "./Nav.svelte";
+  import Pulse from "./Pulse.svelte";
   import Result from "./Result.svelte";
   import { startRinging } from "./ring.js";
+  import Scenarios from "./Scenarios.svelte";
+  import Settings from "./Settings.svelte";
+  import Welcome from "./Welcome.svelte";
+
+  const TABS = { home: "", scenarios: "Pick a call", attempts: "Your attempts", marketplace: "Marketplace", settings: "Settings" };
 
   let screen = $state("home");
   let user = $state();
-  let scenarios = $state([]);
   let scenario = $state("");
   let language = $state("en-IN");
   let problem = $state("");
@@ -21,11 +29,13 @@
   let lines = $state([]);
   let seconds = $state(0);
   let attempt = $state();
+  let step = $state(0);
 
-  let board, line, attemptId, stopRinging, timer;
+  let pulse, line, attemptId, stopRinging, timer;
 
   const easy = (duration) => ({ duration: prefersReducedMotion.current ? 0 : duration, easing: cubicOut });
   const clock = $derived(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`);
+  const tabbed = $derived(user && (screen in TABS || screen === "result"));
   const turns = $derived(
     lines.reduce((all, { id, who, text }) => {
       if (all.at(-1)?.who === who) all.at(-1).text += ` ${text}`;
@@ -33,10 +43,11 @@
       return all;
     }, []),
   );
-  const groups = $derived(["easy", "medium", "hard"].map((level) => [level, scenarios.filter((one) => one.difficulty === level)]));
 
   onMount(() => {
-    language = Object.keys(LANGUAGES).find((code) => code.startsWith(navigator.language.slice(0, 2))) ?? language;
+    const codes = Object.keys(LANGUAGES);
+    language = codes.find((code) => code === localStorage.language) ?? codes.find((code) => code.startsWith(navigator.language.slice(0, 2))) ?? language;
+    if (!localStorage.welcomed) screen = "welcome";
     start();
     return () => {
       stopRinging?.();
@@ -47,13 +58,42 @@
   async function start() {
     try {
       user = await api("/auth/me");
-      const page = await api("/scenarios?size=100");
-      scenarios = page.items;
-      if (location.hash) await showGrade(location.hash.slice(1));
+      if (screen !== "welcome" && location.hash) route();
     } catch (error) {
-      user ??= null;
+      user = null;
       if (error.status !== 401) problem = error.message;
     }
+  }
+
+  function route() {
+    // Going back during a call hangs up, which leads on to the grade.
+    if (screen === "call") return line.hangUp();
+    quiet();
+    problem = "";
+    const place = (user && location.hash.slice(1)) || "home";
+    if (Object.hasOwn(TABS, place)) show(place);
+    else showGrade(place);
+  }
+
+  function getStarted() {
+    localStorage.welcomed = "yes";
+    route();
+  }
+
+  function onProblem(error) {
+    if (error.status === 401) signedOut();
+    problem = error.message;
+  }
+
+  function signedOut() {
+    user = null;
+    history.replaceState(null, "", "/");
+    show("home");
+  }
+
+  function quiet() {
+    stopRinging?.();
+    stopRinging = null;
   }
 
   async function show(next) {
@@ -63,12 +103,11 @@
     document.querySelector("h1")?.focus({ preventScroll: true });
   }
 
-  async function goHome(message = "") {
-    stopRinging?.();
-    stopRinging = null;
-    history.replaceState(null, "", "/");
+  async function pickAgain(message = "") {
+    quiet();
+    history.replaceState(null, "", "#scenarios");
     problem = message;
-    await show("home");
+    await show("scenarios");
   }
 
   async function ringMe(event) {
@@ -78,12 +117,11 @@
     try {
       const query = scenario ? `?scenario=${encodeURIComponent(scenario)}` : "";
       attemptId = (await api(`/attempts${query}`, "POST")).id;
-      stopRinging = startRinging(() => board.ring());
+      stopRinging = startRinging(() => pulse?.ring());
       import("./call.js").catch(() => {});
       await show("ringing");
     } catch (error) {
-      if (error.status === 401) user = null;
-      problem = error.message;
+      onProblem(error);
     } finally {
       busy = false;
     }
@@ -92,8 +130,7 @@
   async function answer() {
     busy = true;
     problem = "";
-    stopRinging?.();
-    stopRinging = null;
+    quiet();
     try {
       const { openLine } = await import("./call.js");
       line = openLine({ onCaller, onYou, onVoice, onEnd });
@@ -101,6 +138,7 @@
         problem = "Prespond can't hear you. Allow the microphone in your browser, then answer again.";
         return;
       }
+      if (screen !== "ringing") return;
       lines = [];
       seconds = 0;
       await show("call");
@@ -127,14 +165,14 @@
   }
 
   function onVoice(who, loud) {
-    if (loud > 0.015 && screen === "call") board.speak(who);
+    if (loud > 0.015 && screen === "call") pulse.speak(who, loud);
   }
 
   function onEnd() {
     if (screen !== "call") return;
     clearInterval(timer);
     if (lines.length) showGrade(attemptId);
-    else goHome("The call dropped before anyone spoke, so it wasn't graded.");
+    else pickAgain("The call dropped before anyone spoke, so it wasn't graded.");
   }
 
   async function showGrade(id) {
@@ -143,16 +181,20 @@
     history.replaceState(null, "", `#${id}`);
     if (screen !== "grading") await show("grading");
     try {
-      attempt = await grade(id);
+      const graded = await grade(id);
+      if (screen !== "grading" || attemptId !== id) return;
+      attempt = graded;
       await show("result");
     } catch (error) {
-      if ([404, 409, 410, 422].includes(error.status)) await goHome(error.message);
+      if (screen !== "grading" || attemptId !== id) return;
+      if (error.status === 401) onProblem(error);
+      else if ([404, 409, 410, 422].includes(error.status)) await pickAgain(error.message);
       else problem = error.message;
     }
   }
 
   async function signOut() {
-    await api("/auth/logout", "POST").then(() => (user = null), (error) => (problem = error.message));
+    await api("/auth/logout", "POST").then(signedOut, (error) => (problem = error.message));
   }
 </script>
 
@@ -160,7 +202,9 @@
   <p class="problem" role="alert">{problem}</p>
 {/snippet}
 
-<div class="page" data-screen={screen}>
+<svelte:window onhashchange={route} />
+
+<div class="page" class:tabbed data-screen={screen}>
   <header>
     <span class="wordmark">
       <Mark />
@@ -168,58 +212,77 @@
     </span>
     {#if screen === "call"}
       <time class="clock">{clock}</time>
-    {:else if screen === "home" && user}
-      <button type="button" class="quiet" onclick={signOut}>Sign out</button>
     {/if}
   </header>
+  {#if tabbed}<Nav {screen} />{/if}
 
   <main>
-    <div class="copy">
-      {#if screen === "home"}
-        <h1 tabindex="-1">Take the 112 call before it’s real.</h1>
-        <p class="lead">A panicking AI caller rings you, in your own language.</p>
-        {#if user}
-          <form onsubmit={ringMe}>
-            <label>
-              Speak
-              <select name="language" bind:value={language} style:--script="var(--anek-{LANGUAGES[language][1]})">
-                {#each Object.entries(LANGUAGES) as [code, [name]] (code)}
-                  <option value={code} lang={code}>{name}</option>
-                {/each}
-              </select>
-            </label>
-            <label>
-              Emergency
-              <select name="scenario" bind:value={scenario}>
-                <option value="">Surprise me</option>
-                {#each groups as [difficulty, calls] (difficulty)}
-                  {#if calls.length}
-                    <optgroup label={difficulty[0].toUpperCase() + difficulty.slice(1)}>
-                      {#each calls as call (call.slug)}
-                        <option value={call.slug}>{call.title}</option>
-                      {/each}
-                    </optgroup>
-                  {/if}
-                {/each}
-              </select>
-            </label>
-            <button class="action" disabled={busy}>Ring me</button>
-          </form>
+    <div class="band" class:tall={["home", "ringing", "grading", "welcome"].includes(screen)}>
+      <div class="copy">
+        {#if screen === "welcome"}
+          <Welcome bind:step bind:language ondone={getStarted} />
+        {:else if screen === "home"}
+          <h1 tabindex="-1">Take the 112 call before it’s real.</h1>
+          <p class="lead">A panicking AI caller rings you, in your own language.</p>
+          {#if user === null}
+            <a class="action" href="/api/auth/google">Sign in with Google</a>
+            <p class="note">Google only confirms it’s you, so your practice calls stay yours. We never see your name or email.</p>
+          {:else if user}
+            <a class="action" href="#scenarios">Take a call</a>
+          {/if}
+          {@render alert()}
+        {:else if screen === "ringing"}
+          <h1 tabindex="-1">112 is ringing.</h1>
+          <p class="lead">Your microphone turns on when you answer.</p>
+          <div class="choices">
+            <button type="button" class="action" onclick={answer} disabled={busy}>Answer</button>
+            <button type="button" class="quiet" onclick={() => pickAgain()} disabled={busy}>Not now</button>
+          </div>
+          {@render alert()}
+        {:else if screen === "call"}
+          <h1 class="visually-hidden" tabindex="-1">On the call</h1>
+        {:else if screen === "grading"}
+          <h1 tabindex="-1">Going back over your call.</h1>
+          {#if problem}
+            <div class="choices">
+              <button type="button" class="action" onclick={() => showGrade(attemptId)}>Grade it again</button>
+              <button type="button" class="quiet" onclick={() => pickAgain()}>Take another call</button>
+            </div>
+          {:else}
+            <p class="lead">This takes a few seconds.</p>
+          {/if}
+          {@render alert()}
+        {:else if screen in TABS}
+          <h1 tabindex="-1">{TABS[screen]}</h1>
+          {@render alert()}
         {:else}
-          <a class="action" href="/api/auth/google">Sign in with Google</a>
-          <p class="note">Google only confirms it’s you, so your practice calls stay yours. We never see your name or email.</p>
+          <p class="score">{attempt.grade.score}</p>
+          <div>
+            <h1 tabindex="-1">{attempt.scenario.title}</h1>
+            <p class="lead">Out of 100. The better the call, the more of the line is calm.</p>
+            <a class="action" href="#scenarios">Take another call</a>
+          </div>
         {/if}
-        {@render alert()}
-      {:else if screen === "ringing"}
-        <h1 tabindex="-1">112 is ringing.</h1>
-        <p class="lead">Your microphone turns on when you answer.</p>
-        <div class="choices">
-          <button type="button" class="action green" onclick={answer} disabled={busy}>Answer</button>
-          <button type="button" class="quiet" onclick={() => goHome()} disabled={busy}>Not now</button>
-        </div>
-        {@render alert()}
-      {:else if screen === "call"}
-        <h1 class="visually-hidden" tabindex="-1">On the call</h1>
+      </div>
+      {#if screen === "welcome"}
+        <Pulse screen="result" score={[0, 35, 70, 100][step]} />
+      {:else if screen === "home" || !(screen in TABS)}
+        <Pulse bind:this={pulse} {screen} score={attempt?.grade?.score} />
+      {/if}
+    </div>
+
+    {#if screen === "home"}
+      <Home />
+    {:else if screen === "scenarios"}
+      <Scenarios {user} {busy} {language} bind:scenario onring={ringMe} onproblem={onProblem} />
+    {:else if screen === "attempts"}
+      <Attempts onproblem={onProblem} />
+    {:else if screen === "marketplace"}
+      <Marketplace {user} onproblem={onProblem} />
+    {:else if screen === "settings"}
+      <Settings bind:language onsignout={signOut} />
+    {:else if screen === "call"}
+      <div class="talk">
         <div class="lines" role="log" lang={language}>
           {#each turns.slice(-3) as said (said.id)}
             <p class={said.who} in:fly={{ y: 24, ...easy(400) }} animate:flip={easy(400)}>
@@ -230,33 +293,16 @@
             <p class="caller" lang="en">Connecting…</p>
           {/each}
         </div>
-        <button type="button" class="action plain" onclick={() => line.hangUp()}>Hang up</button>
-      {:else if screen === "grading"}
-        <h1 tabindex="-1">Going back over your call.</h1>
-        {#if problem}
-          <div class="choices">
-            <button type="button" class="action" onclick={() => showGrade(attemptId)}>Grade it again</button>
-            <button type="button" class="quiet" onclick={() => goHome()}>Take another call</button>
-          </div>
-        {:else}
-          <p class="lead">This takes a few seconds.</p>
-        {/if}
-        {@render alert()}
-      {:else}
-        <p class="score">{attempt.grade.score}</p>
-        <h1 tabindex="-1">{attempt.scenario.title}</h1>
-        <p class="lead">Out of 100. The better the call, the more circles close.</p>
-        <button type="button" class="action" onclick={() => goHome()}>Take another call</button>
-      {/if}
-    </div>
-    <Board bind:this={board} {screen} score={attempt?.grade?.score} />
+        <button type="button" class="action ruby" onclick={() => line.hangUp()}>Hang up</button>
+      </div>
+    {:else if screen === "result"}
+      <Result {attempt} />
+    {/if}
   </main>
-
-  {#if screen === "result"}<Result {attempt} />{/if}
 
   <footer>
     <p>This is practice and never connects to 112. In a real emergency, <a href="tel:112">call 112</a>.</p>
-    {#if screen === "home"}
+    {#if screen === "home" || screen === "settings"}
       <nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
     {/if}
   </footer>
