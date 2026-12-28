@@ -1,3 +1,4 @@
+from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
@@ -6,6 +7,20 @@ from tortoise import fields
 from models.base import StrictBaseModel, UUIDTimestampedModel
 from models.scenario import Difficulty, Scenario
 from models.user import User
+
+
+class Language(StrEnum):
+    BENGALI = "bn-IN"
+    ENGLISH = "en-IN"
+    GUJARATI = "gu-IN"
+    HINDI = "hi-IN"
+    KANNADA = "kn-IN"
+    MALAYALAM = "ml-IN"
+    MARATHI = "mr-IN"
+    ODIA = "or-IN"
+    PUNJABI = "pa-IN"
+    TAMIL = "ta-IN"
+    TELUGU = "te-IN"
 
 
 class Scene(StrictBaseModel):
@@ -44,6 +59,7 @@ class Attempt(UUIDTimestampedModel):
     user_id: UUID
     scenario = fields.ForeignKey(Scenario, related_name="attempts", on_delete=fields.RESTRICT)
     scene = fields.JSONField[Scene](field_type=Scene)
+    language = fields.CharEnumField(Language, max_length=5, default=Language.ENGLISH, db_default=Language.ENGLISH)
     transcript = fields.JSONField[Transcript | None](field_type=Transcript, null=True)
     grade = fields.JSONField[Grade | None](field_type=Grade, null=True)
     feedback = fields.JSONField[Feedback | None](field_type=Feedback, null=True)
