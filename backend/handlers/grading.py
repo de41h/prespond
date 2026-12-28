@@ -97,7 +97,7 @@ def feedback_schema(expected: dict[str, bool]) -> dict:
 async def write_feedback(transcript: Transcript, grade: Grade, scene: str, language: str) -> Feedback:
     levels = grade.checklist
     did_well = [CHECKLIST[key] for key, level in levels.items() if level >= GOOD_LEVEL and key != "safety"]
-    missed = [CHECKLIST[key] for key in sorted(levels, key=lambda key: (key != "safety", -WEIGHTS[key])) if levels[key] < GOOD_LEVEL]
+    missed = [CHECKLIST[key] for key in sorted(levels, key=lambda key: (key != "safety", -WEIGHTS[key])) if levels[key] < (UNSAFE_LEVEL + 1 if key == "safety" else GOOD_LEVEL)]
     expected = {"good": bool(did_well), "bad": bool(missed), "tips": True}
     call = {
         "transcript": "\n".join(f"{message.role}: {message.content}" for message in transcript.messages),
