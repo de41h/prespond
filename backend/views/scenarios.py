@@ -10,6 +10,7 @@ from handlers.scenarios import (
     find_own_scenario,
     find_scenario,
     make_slug,
+    save_scenario,
     visible_scenarios,
 )
 from models import Attempt, Difficulty, Scenario
@@ -44,7 +45,8 @@ async def list_scenarios(user: CurrentUser) -> Page[dict]:
 
 
 async def create_scenario(data: ScenarioInput, user: CurrentUser):
-    scenario = await Scenario.create(**data.model_dump(), slug=make_slug(data.title), user=user)
+    scenario = Scenario(**data.model_dump(), slug=make_slug(data.title), user=user)
+    await save_scenario(scenario, user)
     return {"slug": scenario.slug}
 
 
@@ -67,7 +69,7 @@ async def get_scenario(slug: str, user: CurrentUser):
 
 async def edit_scenario(slug: str, data: ScenarioInput, user: CurrentUser):
     scenario = await find_own_scenario(slug, user)
-    await scenario.update_from_dict(data.model_dump()).save()
+    await save_scenario(scenario.update_from_dict(data.model_dump()), user)
 
 
 async def add_to_batch(slug: str, user: CurrentUser):

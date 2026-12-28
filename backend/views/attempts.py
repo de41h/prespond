@@ -45,7 +45,8 @@ async def create_attempt(user: CurrentUser, scenario: str | None = None):
 async def list_attempts(user: CurrentUser) -> Page[dict]:
     return await apaginate(
         Attempt.filter(user=user, started_at__isnull=False)
-        .order_by("-created_at", "-id"),
+        .order_by("-created_at", "-id")
+        .only("id", "scene", "grade", "created_at"),
         transformer=lambda attempts: [
             {
                 "id": attempt.id,
@@ -99,8 +100,8 @@ async def grade_attempt(attempt_id: UUID, user: CurrentUser):
         assert attempt.transcript
         if not attempt.grade:
             attempt.grade = await grade_call(attempt.transcript, attempt.scene.prompt)
-            await attempt.save()
+            await attempt.save(update_fields=["grade"])
         attempt.feedback = await write_feedback(attempt.transcript, attempt.grade, attempt.scene.prompt)
         attempt.graded_at = datetime.now(UTC)
-        await attempt.save()
+        await attempt.save(update_fields=["feedback", "graded_at"])
     return show_attempt(attempt)
