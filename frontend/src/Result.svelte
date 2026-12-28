@@ -1,6 +1,7 @@
 <script>
   import { CHECKLIST } from "./checklist.js";
   import Face from "./Face.svelte";
+  import { t } from "./i18n.svelte.js";
 
   let { attempt } = $props();
 
@@ -25,17 +26,17 @@
 
 <div class="review">
   <div class="blocks">
-    {@render points("What helped the caller", feedback.good, "good")}
-    {@render points("What the caller still needed", feedback.bad, "bad")}
+    {@render points(t("What helped the caller"), feedback.good, "good")}
+    {@render points(t("What the caller still needed"), feedback.bad, "bad")}
   </div>
-  {@render points("Say this next time", feedback.tips.map((text) => ({ text })), "tips")}
+  {@render points(t("Say this next time"), feedback.tips.map((text) => ({ text })), "tips")}
 
   <section>
-    <h2>How the score adds up</h2>
+    <h2>{t("How the score adds up")}</h2>
     <dl>
       {#each Object.entries(CHECKLIST) as [key, label] (key)}
         <div>
-          <dt id={key}>{label}</dt>
+          <dt id={key}>{t(label)}</dt>
           <dd>
             <div class="meter" role="meter" aria-labelledby={key} aria-valuemin="1" aria-valuemax="5" aria-valuenow={grade.checklist[key]}>
               <div style:transform="scaleX({(grade.checklist[key] - 1) / 4})"></div>
@@ -44,18 +45,18 @@
         </div>
       {/each}
     </dl>
-    {#if grade.checklist.safety <= 2}<p>Unsafe advice caps the score at 40.</p>{/if}
+    {#if grade.checklist.safety <= 2}<p>{t("Unsafe advice caps the score at 40.")}</p>{/if}
   </section>
 
   <section>
     <details>
-      <summary>Read the whole call</summary>
+      <summary>{t("Read the whole call")}</summary>
       {#each transcript.messages as { role, content }}
-        <p class={role === "user" ? "you" : "caller"}><Face who={role === "user" ? "you" : "caller"} /><span>{role === "user" ? "You" : "Caller"}</span> {content}</p>
+        <p class={role === "user" ? "you" : "caller"}><Face who={role === "user" ? "you" : "caller"} /><span>{role === "user" ? t("You") : t("Caller")}</span> {content}</p>
       {/each}
     </details>
     <details>
-      <summary>See what the caller knew</summary>
+      <summary>{t("See what the caller knew")}</summary>
       <p class="script">{scenario.prompt}</p>
     </details>
   </section>

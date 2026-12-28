@@ -2,17 +2,18 @@
   import { onMount } from "svelte";
   import { api, every } from "./api.js";
   import Editor from "./Editor.svelte";
+  import { chosen, level, t } from "./i18n.svelte.js";
   import { LANGUAGES } from "./languages.js";
 
-  let { user, busy, language, scenario = $bindable(), onring, onproblem } = $props();
+  let { user, busy, scenario = $bindable(), onring, onproblem } = $props();
 
   let scenarios = $state([]);
   let editor;
 
   const groups = $derived([
-    ...["Easy", "Medium", "Hard"].map((name) => [name, scenarios.filter((one) => !one.user_id && one.difficulty === name.toLowerCase())]),
-    ["Yours", scenarios.filter((one) => one.user_id === user.id)],
-    ["From the marketplace", scenarios.filter((one) => one.user_id && one.user_id !== user.id)],
+    ...["easy", "medium", "hard"].map((name) => [level(name), scenarios.filter((one) => !one.user_id && one.difficulty === name)]),
+    [t("Yours"), scenarios.filter((one) => one.user_id === user.id)],
+    [t("From the marketplace"), scenarios.filter((one) => one.user_id && one.user_id !== user.id)],
   ]);
 
   onMount(load);
@@ -45,7 +46,7 @@
     <div class="scenarios">
       <label class="pick">
         <input type="radio" name="scenario" value="" bind:group={scenario} />
-        <span>Surprise me</span>
+        <span>{t("Surprise me")}</span>
       </label>
       <div class="groups">
         {#each groups as [name, found] (name)}
@@ -57,12 +58,12 @@
                   <label class="pick">
                     <input type="radio" name="scenario" value={one.slug} bind:group={scenario} />
                     <span>
-                      {one.title}
-                      {#if one.user_id}<small>{one.difficulty}{one.user_id === user.id && !one.private ? ", shared" : ""}</small>{/if}
+                      {one.user_id ? one.title : t(one.title)}
+                      {#if one.user_id}<small>{one.user_id === user.id && !one.private ? t("{level}, shared", { level: level(one.difficulty) }) : level(one.difficulty)}</small>{/if}
                     </span>
                   </label>
                   {#if one.user_id === user.id}
-                    <button type="button" class="quiet" aria-label="Edit {one.title}" onclick={() => edit(one.slug)}>Edit</button>
+                    <button type="button" class="quiet" aria-label={t("Edit {title}", one)} onclick={() => edit(one.slug)}>{t("Edit")}</button>
                   {/if}
                 </div>
               {/each}
@@ -70,25 +71,27 @@
           {/if}
         {/each}
       </div>
-      <button type="button" class="quiet" onclick={() => editor.open()}>Write your own scenario</button>
+      <button type="button" class="quiet" onclick={() => editor.open()}>{t("Write your own scenario")}</button>
     </div>
 
     <div class="dock">
-      <button class="action" disabled={busy}>Ring me</button>
+      <button class="action" disabled={busy}>{t("Ring me")}</button>
       <p class="stats" role="status">
         {#if scenario}
           {#await api(`/scenarios/${scenario}`) then { players, average_score }}
             {#if players}
-              {players} {players === 1 ? "person has" : "people have"} finished this call, scoring {average_score} on average.
+              {players === 1
+                ? t("1 person has finished this call, scoring {average_score} on average.", { average_score })
+                : t("{players} people have finished this call, scoring {average_score} on average.", { players, average_score })}
             {:else}
-              Nobody has finished this call yet.
+              {t("Nobody has finished this call yet.")}
             {/if}
           {:catch}{/await}
         {:else}
-          Prespond picks the emergency for you.
+          {t("Prespond picks the emergency for you.")}
         {/if}
       </p>
-      <p class="speaks">The caller speaks <b lang={language}>{LANGUAGES[language][0]}</b>. <a href="#settings">Change</a></p>
+      <p class="speaks">{t("The caller speaks {language}.", { language: LANGUAGES[chosen.language][0] })} <a href="#settings">{t("Change")}</a></p>
     </div>
   </form>
 </div>

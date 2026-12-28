@@ -8,24 +8,25 @@
   import Attempts from "./Attempts.svelte";
   import Face from "./Face.svelte";
   import Home from "./Home.svelte";
+  import { chosen, restoreLanguage, t } from "./i18n.svelte.js";
   import { keyName } from "./keys.js";
-  import { LANGUAGES } from "./languages.js";
+  import Language from "./Language.svelte";
   import Mark from "./Mark.svelte";
   import Marketplace from "./Marketplace.svelte";
   import Nav from "./Nav.svelte";
   import Pulse from "./Pulse.svelte";
   import Result from "./Result.svelte";
   import { startRinging } from "./ring.js";
+  import Say from "./Say.svelte";
   import Scenarios from "./Scenarios.svelte";
   import Settings from "./Settings.svelte";
   import Welcome from "./Welcome.svelte";
 
-  const TABS = { home: "", scenarios: "Pick a call", attempts: "Your attempts", marketplace: "Marketplace", settings: "Settings" };
+  const TABS = $derived({ home: "", scenarios: t("Pick a call"), attempts: t("Your attempts"), marketplace: t("Marketplace"), settings: t("Settings") });
 
   let screen = $state("home");
   let user = $state();
   let scenario = $state("");
-  let language = $state("en-IN");
   let problem = $state("");
   let busy = $state(false);
   let lines = $state([]);
@@ -49,13 +50,16 @@
   );
 
   onMount(() => {
-    const codes = Object.keys(LANGUAGES);
-    language = codes.find((code) => code === localStorage.language) ?? codes.find((code) => code.startsWith(navigator.language.slice(0, 2))) ?? language;
+    restoreLanguage();
     start();
     return () => {
       stopRinging?.();
       line?.hangUp();
     };
+  });
+
+  $effect(() => {
+    document.title = t("Prespond: practise taking the 112 call");
   });
 
   async function start() {
@@ -153,18 +157,18 @@
       const heard = await line.allowMic();
       if (!heard || screen !== "ringing") {
         line.hangUp();
-        if (screen === "ringing") problem = "Prespond can't hear you. Allow the microphone in your browser, then answer again.";
+        if (screen === "ringing") problem = t("Prespond can't hear you. Allow the microphone in your browser, then answer again.");
         return;
       }
       lines = [];
       seconds = 0;
       talking = false;
       await show("call");
-      await line.connect(attemptId, language);
+      await line.connect(attemptId, chosen.language);
       timer = setInterval(() => seconds++, 1000);
     } catch {
       if (screen === "call") onEnd();
-      else problem = "The call didn't connect. Try answering again.";
+      else problem = t("The call didn't connect. Try answering again.");
     } finally {
       busy = false;
     }
@@ -202,7 +206,7 @@
     if (screen !== "call") return;
     clearInterval(timer);
     if (lines.length) showGrade(attemptId);
-    else pickAgain("The call dropped before anyone spoke, so it wasn't graded.");
+    else pickAgain(t("The call dropped before anyone spoke, so it wasn't graded."));
   }
 
   async function showGrade(id) {
@@ -229,7 +233,7 @@
 </script>
 
 {#snippet alert()}
-  <p class="problem" role="alert">{problem}</p>
+  <p class="problem" role="alert">{t(problem)}</p>
 {/snippet}
 
 <svelte:window onhashchange={route} onkeydown={onKey} onkeyup={onKey} onpointerup={() => talk(false)} onpointercancel={() => talk(false)} onblur={() => talk(false)} />
@@ -246,6 +250,8 @@
     {/if}
     {#if screen === "call"}
       <time class="clock">{clock}</time>
+    {:else if screen === "home" && !user}
+      <Language small />
     {/if}
   </header>
   {#if tabbed}<Nav {screen} />{/if}
@@ -254,36 +260,36 @@
     <div class="band" class:tall={["home", "ringing", "grading", "welcome"].includes(screen)}>
       <div class="copy">
         {#if screen === "welcome"}
-          <Welcome bind:step bind:language ondone={getStarted} />
+          <Welcome bind:step ondone={getStarted} />
         {:else if screen === "home"}
-          <h1 tabindex="-1">Take the 112 call before it’s real.</h1>
-          <p class="lead">A panicking AI caller rings you, in your own language.</p>
+          <h1 tabindex="-1">{t("Take the 112 call before it’s real.")}</h1>
+          <p class="lead">{t("A panicking AI caller rings you, in your own language.")}</p>
           {#if user === null}
-            <a class="action" href="/api/auth/google">Sign in with Google</a>
-            <p class="note">Google only confirms it’s you, so your practice calls stay yours. We never see your name or email.</p>
+            <a class="action" href="/api/auth/google">{t("Sign in with Google")}</a>
+            <p class="note">{t("Google only confirms it’s you, so your practice calls stay yours. We never see your name or email.")}</p>
           {:else if user}
-            <a class="action" href="#scenarios">Take a call</a>
+            <a class="action" href="#scenarios">{t("Take a call")}</a>
           {/if}
           {@render alert()}
         {:else if screen === "ringing"}
-          <h1 tabindex="-1">112 is ringing.</h1>
-          <p class="lead">Your microphone turns on when you answer.</p>
+          <h1 tabindex="-1">{t("112 is ringing.")}</h1>
+          <p class="lead">{t("Your microphone turns on when you answer.")}</p>
           <div class="choices">
-            <button type="button" class="action" onclick={answer} disabled={busy}>Answer</button>
-            <button type="button" class="quiet" onclick={() => pickAgain()} disabled={busy}>Not now</button>
+            <button type="button" class="action" onclick={answer} disabled={busy}>{t("Answer")}</button>
+            <button type="button" class="quiet" onclick={() => pickAgain()} disabled={busy}>{t("Not now")}</button>
           </div>
           {@render alert()}
         {:else if screen === "call"}
-          <h1 class="visually-hidden" tabindex="-1">On the call</h1>
+          <h1 class="visually-hidden" tabindex="-1">{t("On the call")}</h1>
         {:else if screen === "grading"}
-          <h1 tabindex="-1">Going back over your call.</h1>
+          <h1 tabindex="-1">{t("Going back over your call.")}</h1>
           {#if problem}
             <div class="choices">
-              <button type="button" class="action" onclick={() => showGrade(attemptId)}>Grade it again</button>
-              <button type="button" class="quiet" onclick={() => pickAgain()}>Take another call</button>
+              <button type="button" class="action" onclick={() => showGrade(attemptId)}>{t("Grade it again")}</button>
+              <button type="button" class="quiet" onclick={() => pickAgain()}>{t("Take another call")}</button>
             </div>
           {:else}
-            <p class="lead">This takes a few seconds.</p>
+            <p class="lead">{t("This takes a few seconds.")}</p>
           {/if}
           {@render alert()}
         {:else if screen in TABS}
@@ -291,9 +297,9 @@
         {:else}
           <p class="score">{attempt.grade.score}</p>
           <div>
-            <h1 tabindex="-1">{attempt.scenario.title}</h1>
-            <p class="lead">Out of 100. The better the call, the more of the line is calm.</p>
-            <a class="action" href="#scenarios">Take another call</a>
+            <h1 tabindex="-1">{t(attempt.scenario.title)}</h1>
+            <p class="lead">{t("Out of 100. The better the call, the more of the line is calm.")}</p>
+            <a class="action" href="#scenarios">{t("Take another call")}</a>
           </div>
         {/if}
       </div>
@@ -307,31 +313,31 @@
     {#if screen === "home"}
       <Home />
     {:else if screen === "scenarios"}
-      <Scenarios {user} {busy} {language} bind:scenario onring={ringMe} onproblem={onProblem} />
+      <Scenarios {user} {busy} bind:scenario onring={ringMe} onproblem={onProblem} />
     {:else if screen === "attempts"}
       <Attempts onproblem={onProblem} />
     {:else if screen === "marketplace"}
       <Marketplace {user} onproblem={onProblem} />
     {:else if screen === "settings"}
-      <Settings bind:language bind:settings={user.settings} onsignout={() => leave("/auth/logout", "POST")} ondelete={() => leave("/auth/me", "DELETE")} onproblem={onProblem} />
+      <Settings bind:settings={user.settings} onsignout={() => leave("/auth/logout", "POST")} ondelete={() => leave("/auth/me", "DELETE")} onproblem={onProblem} />
     {:else if screen === "call"}
       <div class="talk">
-        <div class="lines" role="log" lang={language}>
+        <div class="lines" role="log" lang={chosen.language}>
           {#each turns.slice(-3) as said (said.id)}
             <p class={said.who} in:fly={{ y: 24, ...easy(400) }} animate:flip={easy(400)}>
               <Face who={said.who} />
-              <span lang="en">{said.who === "you" ? "You" : "Caller"}</span>
+              <span>{said.who === "you" ? t("You") : t("Caller")}</span>
               {said.text}
             </p>
           {:else}
-            <p class="caller" lang="en">Connecting…</p>
+            <p class="caller">{t("Connecting…")}</p>
           {/each}
         </div>
         <div class="choices controls">
           {#if user.settings.push_to_talk}
-            <button type="button" class={["action hold", { plain: !talking }]} aria-pressed={talking} onpointerdown={() => talk(true)} oncontextmenu={(event) => event.preventDefault()}>Hold to talk<span class="key">&nbsp;({keyName(user.settings.talk_key)})</span></button>
+            <button type="button" class={["action hold", { plain: !talking }]} aria-pressed={talking} onpointerdown={() => talk(true)} oncontextmenu={(event) => event.preventDefault()}>{t("Hold to talk")}<span class="key">&nbsp;({keyName(user.settings.talk_key)})</span></button>
           {/if}
-          <button type="button" class="action ruby" onclick={() => line.hangUp()}>Hang up</button>
+          <button type="button" class="action ruby" onclick={() => line.hangUp()}>{t("Hang up")}</button>
         </div>
       </div>
     {:else if screen === "result"}
@@ -340,9 +346,9 @@
   </main>
 
   <footer>
-    <p>This is practice and never connects to 112. In a real emergency, <a href="tel:112">call 112</a>.</p>
+    <p><Say text={t("This is practice and never connects to 112. In a real emergency, [call 112].")} href="tel:112" /></p>
     {#if screen === "home" || screen === "settings"}
-      <nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+      <nav><a href="/privacy">{t("Privacy")}</a><a href="/terms">{t("Terms")}</a></nav>
     {/if}
   </footer>
 </div>

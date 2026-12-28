@@ -5,7 +5,7 @@ import "./style.css";
 const { title, description } = Astro.props;
 ---
 <!doctype html>
-<html lang="en">
+<html lang="en-IN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, viewport-fit=cover" />
@@ -14,6 +14,9 @@ const { title, description } = Astro.props;
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" href="/favicon.svg" />
     {Object.keys(fontData).map((name) => <Font cssVariable={name} preload={name === "--anek-latin"} />)}
+    <script is:inline>
+      if (!(localStorage.language ?? navigator.language).startsWith("en")) document.documentElement.classList.add("translating");
+    </script>
   </head>
   <body>
     <slot />

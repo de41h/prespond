@@ -1,5 +1,6 @@
 <script>
   import { api } from "./api.js";
+  import { level, t } from "./i18n.svelte.js";
 
   let { onsaved } = $props();
 
@@ -42,27 +43,25 @@
   }
 
   function remove() {
-    if (confirm(`Delete “${draft.title}”? You can't undo this.`)) send("DELETE");
+    if (confirm(t("Delete “{title}”? You can't undo this.", { title: draft.title }))) send("DELETE");
   }
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="editor-title">
   <form onsubmit={save}>
-    <h2 id="editor-title">{draft.slug ? "Edit your scenario" : "Write your own scenario"}</h2>
+    <h2 id="editor-title">{draft.slug ? t("Edit your scenario") : t("Write your own scenario")}</h2>
     <label class="field">
-      Title
+      {t("Title")}
       <input name="title" bind:value={draft.title} required maxlength="100" autocomplete="off" />
     </label>
     <label class="field">
-      How hard the caller is to calm
+      {t("How hard the caller is to calm")}
       <select name="difficulty" bind:value={draft.difficulty}>
-        <option value="easy">Easy</option>
-        <option value="medium">Medium</option>
-        <option value="hard">Hard</option>
+        {#each ["easy", "medium", "hard"] as value}<option {value}>{level(value)}</option>{/each}
       </select>
     </label>
     <label class="field">
-      What the caller knows
+      {t("What the caller knows")}
       <textarea
         name="prompt"
         bind:value={draft.prompt}
@@ -70,19 +69,19 @@
         maxlength="2567"
         rows="7"
         aria-describedby="prompt-hint"
-        placeholder="You are Meena, 34, at home with your father. He slipped in the bathroom and can't get up…"
+        placeholder={t("You are Meena, 34, at home with your father. He slipped in the bathroom and can't get up…")}
       ></textarea>
     </label>
-    <p class="note" id="prompt-hint">Say who is calling, their first words, where they are, what happened, who is hurt and what changes. Make up every name, number and address.</p>
+    <p class="note" id="prompt-hint">{t("Say who is calling, their first words, where they are, what happened, who is hurt and what changes. Make up every name, number and address.")}</p>
     <label class="pick">
       <input type="checkbox" name="shared" bind:checked={() => !draft.private, (shared) => (draft.private = !shared)} />
-      <span>Share in the marketplace<small>Anyone signed in can play it, and can read what you wrote after they finish.</small></span>
+      <span>{t("Share in the marketplace")}<small>{t("Anyone signed in can play it, and can read what you wrote after they finish.")}</small></span>
     </label>
-    <p class="problem" role="alert">{problem}</p>
+    <p class="problem" role="alert">{t(problem)}</p>
     <div class="choices">
-      <button class="action" disabled={busy}>Save scenario</button>
-      <button type="button" class="quiet" onclick={() => dialog.close()}>Close</button>
-      {#if draft.slug}<button type="button" class="quiet danger" onclick={remove} disabled={busy}>Delete</button>{/if}
+      <button class="action" disabled={busy}>{t("Save scenario")}</button>
+      <button type="button" class="quiet" onclick={() => dialog.close()}>{t("Close")}</button>
+      {#if draft.slug}<button type="button" class="quiet danger" onclick={remove} disabled={busy}>{t("Delete")}</button>{/if}
     </div>
   </form>
 </dialog>

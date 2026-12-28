@@ -1,6 +1,8 @@
 <script>
   import { onMount } from "svelte";
   import { api, every } from "./api.js";
+  import { level, t } from "./i18n.svelte.js";
+  import Say from "./Say.svelte";
 
   let { user, onproblem } = $props();
 
@@ -30,18 +32,18 @@
 
 <div class="desk">
   {#if scenarios?.length}
-    <p>Scenarios other people have shared. Add one, and it shows up with your own under Scenarios.</p>
+    <p>{t("Scenarios other people have shared. Add one, and it shows up with your own under Scenarios.")}</p>
     <ul class="list">
       {#each scenarios as one}
         <li>
-          <span>{one.title}<small>{one.difficulty}</small></span>
-          <button type="button" class="action small" class:plain={one.added} aria-label="{one.added ? 'Remove' : 'Add'} {one.title}" disabled={busy} onclick={() => toggle(one)}>
-            {one.added ? "Remove" : "Add"}
+          <span>{one.title}<small>{level(one.difficulty)}</small></span>
+          <button type="button" class="action small" class:plain={one.added} aria-label={one.added ? t("Remove {title}", one) : t("Add {title}", one)} disabled={busy} onclick={() => toggle(one)}>
+            {one.added ? t("Remove") : t("Add")}
           </button>
         </li>
       {/each}
     </ul>
   {:else if scenarios}
-    <p>Nobody else has shared a scenario yet. <a href="#scenarios">Write one</a> and share it to be the first.</p>
+    <p><Say text={t("Nobody else has shared a scenario yet. [Write one] and share it to be the first.")} href="#scenarios" /></p>
   {/if}
 </div>

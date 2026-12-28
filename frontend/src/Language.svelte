@@ -1,12 +1,18 @@
 <script>
+  import { chosen, speak, t } from "./i18n.svelte.js";
   import { LANGUAGES } from "./languages.js";
 
-  let { language = $bindable() } = $props();
+  let { small = false } = $props();
+
+  function choose(language) {
+    localStorage.language = language;
+    speak(language);
+  }
 </script>
 
-<label class="field">
-  You and the caller speak
-  <select name="language" bind:value={language} onchange={() => (localStorage.language = language)} style:--script="var(--anek-{LANGUAGES[language][1]})">
+<label class={["field", { small }]}>
+  <span class:visually-hidden={small}>{t("Language for the app and the caller")}</span>
+  <select name="language" bind:value={() => chosen.language, choose} style:--script="var(--anek-{LANGUAGES[chosen.language][1]})">
     {#each Object.entries(LANGUAGES) as [code, [name]] (code)}
       <option value={code} lang={code}>{name}</option>
     {/each}
