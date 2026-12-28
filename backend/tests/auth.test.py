@@ -12,11 +12,13 @@ from joserfc import jwt
 from joserfc.jwk import RSAKey
 
 from handlers.auth import oauth
-from models import Attempt, User
+from models import Attempt, User, UserSettings
 from settings import settings
 
 CALLBACK = "/api/auth/google/callback"
 ME = "/api/auth/me"
+SETTINGS = "/api/auth/settings"
+DEFAULTS = {"push_to_talk": False, "talk_key": "Space"}
 GOOGLE = "https://accounts.google.com"
 KEY = RSAKey.generate_key(2048, {"kid": "1"})
 WRONG_KEY = RSAKey.generate_key(2048, {"kid": "1"})
@@ -66,7 +68,7 @@ async def test_signing_in_again_reuses_the_user(client, google):
         assert (await client.get(CALLBACK)).headers["location"] == "/"
     user = await User.get()
     assert user.google_id == "1"
-    assert (await client.get(ME)).json() == {"id": str(user.id), "onboarded": False}
+    assert (await client.get(ME)).json() == {"id": str(user.id), "onboarded": False, "settings": DEFAULTS}
 
 
 async def test_switching_accounts_switches_the_user(client, google):
@@ -93,6 +95,34 @@ async def test_onboarding_is_remembered_per_user(client, sign_in, user, other):
     assert (await client.get(ME)).json()["onboarded"] is True
     sign_in(await User.get(id=other.id))
     assert (await client.get(ME)).json()["onboarded"] is False
+
+
+async def test_settings_are_remembered_per_user(client, sign_in, user, other):
+    sign_in(user)
+    chosen = {"push_to_talk": True, "talk_key": "KeyV"}
+    assert (await client.put(SETTINGS, json=chosen)).status_code == 204
+    sign_in(await User.get(id=user.id))
+    assert (await client.get(ME)).json()["settings"] == chosen
+    sign_in(await User.get(id=other.id))
+    assert (await client.get(ME)).json()["settings"] == DEFAULTS
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"push_to_talk": "maybe"},
+        {"push_to_talk": None},
+        {"talk_key": ""},
+        {"talk_key": "x" * 33},
+        {"talk_key": None},
+        {"admin": True},
+        [],
+    ],
+)
+async def test_bad_settings_are_refused(client, sign_in, user, bad):
+    sign_in(user)
+    assert (await client.put(SETTINGS, json=bad)).status_code == 422
+    assert (await User.get(id=user.id)).settings == UserSettings()
 
 
 async def test_cookie_is_protected(client, google):
@@ -189,7 +219,7 @@ async def test_signing_in_with_google(client, come_back):
     assert (reply.status_code, reply.headers["location"]) == (307, "/")
     user = await User.get()
     assert user.google_id == "7"
-    assert (await client.get(ME)).json() == {"id": str(user.id), "onboarded": False}
+    assert (await client.get(ME)).json() == {"id": str(user.id), "onboarded": False, "settings": DEFAULTS}
 
 
 async def test_google_is_sent_our_secret_and_address(client, come_back, real_google):

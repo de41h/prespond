@@ -1,10 +1,55 @@
 <script>
+  import { api } from "./api.js";
+  import { keyName } from "./keys.js";
   import Language from "./Language.svelte";
 
-  let { language = $bindable(), onsignout } = $props();
+  let { language = $bindable(), settings = $bindable(), onsignout, onproblem } = $props();
+
+  let binding = $state(false);
+  let bound = false;
+
+  async function save(change) {
+    const before = settings;
+    settings = { ...settings, ...change };
+    onproblem({ message: "" });
+    try {
+      await api("/auth/settings", "PUT", settings);
+    } catch (error) {
+      settings = before;
+      onproblem(error);
+    }
+  }
+
+  function bind(event) {
+    if (!binding) return;
+    if (event.code === "Tab") return (binding = false);
+    event.preventDefault();
+    if (event.repeat || !event.code) return;
+    binding = false;
+    bound = true;
+    if (event.code !== "Escape") save({ talk_key: event.code });
+  }
+
+  // Letting go of Space would click the button again.
+  function letGo(event) {
+    if (bound) event.preventDefault();
+    bound = false;
+  }
 </script>
+
+<svelte:window onkeydown={bind} onkeyup={letGo} />
 
 <div class="desk settings">
   <Language bind:language />
-  <button type="button" class="action" onclick={onsignout}>Sign out</button>
+  <label class="pick">
+    <input type="checkbox" name="push_to_talk" checked={settings.push_to_talk} onchange={(event) => save({ push_to_talk: event.target.checked })} />
+    <span>Push to talk<small>The caller hears you only while you hold a key or the button on screen. Useful in noisy places.</small></span>
+  </label>
+  {#if settings.push_to_talk}
+    <div class="bind">
+      <span id="talk-key">Talk key</span>
+      <button type="button" class={["action small plain", { binding }]} aria-describedby="talk-key" onclick={() => (binding = !binding)}>{binding ? "Press a key, or Escape to cancel" : keyName(settings.talk_key)}</button>
+    </div>
+  {/if}
+  <button type="button" class="action plain danger" onclick={onsignout}>Sign out</button>
 </div>

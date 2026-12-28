@@ -1,4 +1,6 @@
 <script>
+  import Mark from "./Mark.svelte";
+
   let { screen } = $props();
 
   const TABS = [
@@ -14,7 +16,10 @@
 <nav class="tabs" aria-label="Main">
   {#each TABS as [name, label, icon] (name)}
     <a href="#{name}" aria-current={name === current ? "page" : undefined}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
+      <i>
+        {#if name === "home"}<Mark />{/if}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
+      </i>
       <span>{label}</span>
     </a>
   {/each}

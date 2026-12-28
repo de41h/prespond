@@ -30,3 +30,6 @@ testpaths = ["tests"]
 python_files = ["*.test.py"]
 addopts = "--import-mode=importlib"
 anyio_mode = "auto"
+
+[tool.ruff.lint.per-file-ignores]
+"migrations/*" = ["I001", "RUF012"]

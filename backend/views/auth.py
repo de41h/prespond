@@ -3,7 +3,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from handlers.auth import CurrentUser, oauth
-from models import User
+from models import User, UserSettings
 from settings import settings
 
 
@@ -24,12 +24,17 @@ async def google_callback(request: Request):
 
 
 async def me(user: CurrentUser):
-    return {"id": user.id, "onboarded": user.onboarded}
+    return {"id": user.id, "onboarded": user.onboarded, "settings": user.settings}
 
 
 async def finish_onboarding(user: CurrentUser):
     user.onboarded = True
     await user.save(update_fields=["onboarded"])
+
+
+async def save_settings(user: CurrentUser, body: UserSettings):
+    user.settings = body
+    await user.save(update_fields=["settings"])
 
 
 async def logout(request: Request):

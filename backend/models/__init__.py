@@ -8,7 +8,7 @@ from models.attempt import (
     Transcript,
 )
 from models.scenario import Difficulty, Scenario
-from models.user import User
+from models.user import User, UserSettings
 
 __all__ = [
     "Attempt",
@@ -21,4 +21,5 @@ __all__ = [
     "Scene",
     "Transcript",
     "User",
+    "UserSettings",
 ]

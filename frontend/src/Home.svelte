@@ -1,5 +1,6 @@
 <script>
   import { CHECKLIST } from "./checklist.js";
+  import Face from "./Face.svelte";
   import { LANGUAGES } from "./languages.js";
 </script>
 
@@ -16,10 +17,10 @@
   <section>
     <h2>What it sounds like</h2>
     <div class="sample">
-      <p class="caller"><span>Caller</span> Please come fast! My father fell and he isn’t getting up!</p>
-      <p class="you"><span>You</span> I’m here to help. Where are you right now?</p>
-      <p class="caller"><span>Caller</span> At home… near the old bus stand, the blue building.</p>
-      <p class="you"><span>You</span> Is he awake? Is he breathing normally?</p>
+      <p class="caller"><Face who="caller" /><span>Caller</span> Please come fast! My father fell and he isn’t getting up!</p>
+      <p class="you"><Face who="you" /><span>You</span> I’m here to help. Where are you right now?</p>
+      <p class="caller"><Face who="caller" /><span>Caller</span> At home… near the old bus stand, the blue building.</p>
+      <p class="you"><Face who="you" /><span>You</span> Is he awake? Is he breathing normally?</p>
     </div>
   </section>
 

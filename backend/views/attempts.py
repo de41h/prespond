@@ -96,6 +96,7 @@ async def grade_attempt(attempt_id: UUID, user: CurrentUser):
     if not attempt.ended_at: await asyncio.sleep(LAST_WORDS)
     async with claim_grading(attempt_id):
         attempt = await find_attempt(attempt_id, user)
+        assert attempt.transcript
         if not attempt.grade:
             attempt.grade = await grade_call(attempt.transcript, attempt.scene.prompt)
             await attempt.save()

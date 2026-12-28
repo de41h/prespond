@@ -60,7 +60,7 @@ async def get_scenario(slug: str, user: CurrentUser):
         "private": scenario.private,
         "user_id": scenario.user_id,
         "players": len(players),
-        "average_score": round(mean(a.grade.score for a in finished)) if finished else None,
+        "average_score": round(mean(a.grade.score for a in finished if a.grade)) if finished else None,
         "prompt": scenario.prompt if mine or user.id in players else None,
     }
 

@@ -6,6 +6,7 @@ const CALLER_RATE = 24000;
 const HEAD_START = 0.1;
 const ECHO_TAIL = 0.2;
 const SETTLING = 4;
+const LAST_WORD = 0.2;
 
 function loudness(audio) {
   const samples = audio instanceof Int16Array ? audio : new Int16Array(audio);
@@ -14,7 +15,7 @@ function loudness(audio) {
   return Math.sqrt(sum / (samples.length || 1)) / 32768;
 }
 
-export function openLine({ onCaller, onYou, onVoice, onEnd }) {
+export function openLine({ pushToTalk, onCaller, onYou, onVoice, onEnd }) {
   const media = new WavMediaManager(512, SAMPLE_RATE);
   const transport = new WebSocketTransport({ mediaManager: media, recorderSampleRate: SAMPLE_RATE });
 
@@ -22,6 +23,7 @@ export function openLine({ onCaller, onYou, onVoice, onEnd }) {
   const speaker = new AudioContext();
   let voice, endsAt, awake;
   let heard = 0;
+  let talkUntil = 0;
   media.interruptBotAudio = async () => {
     voice?.disconnect();
     voice = new GainNode(speaker);
@@ -45,7 +47,8 @@ export function openLine({ onCaller, onYou, onVoice, onEnd }) {
   media.setUserAudioCallback((audio) => {
     // Echo cancelling takes a few seconds of the caller's voice to adapt, so until then don't listen while they speak.
     const echoing = heard < SETTLING && speaker.currentTime < endsAt + ECHO_TAIL;
-    const mic = echoing ? new ArrayBuffer(audio.byteLength) : audio;
+    const listening = pushToTalk ? speaker.currentTime < talkUntil : !echoing;
+    const mic = listening ? audio : new ArrayBuffer(audio.byteLength);
     onVoice("you", loudness(mic));
     transport.handleUserAudioStream(mic);
   });
@@ -75,6 +78,10 @@ export function openLine({ onCaller, onYou, onVoice, onEnd }) {
       speaker.resume();
       awake = navigator.wakeLock?.request("screen").catch(() => {});
       return client.connect({ wsUrl: url.href });
+    },
+    // People let go a moment early, so keep listening for the end of their last word.
+    talk(on) {
+      talkUntil = on ? Infinity : speaker.currentTime + LAST_WORD;
     },
     hangUp() {
       media.interruptBotAudio();

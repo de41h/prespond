@@ -6,7 +6,9 @@
   import { fly } from "svelte/transition";
   import { api, grade } from "./api.js";
   import Attempts from "./Attempts.svelte";
+  import Face from "./Face.svelte";
   import Home from "./Home.svelte";
+  import { keyName } from "./keys.js";
   import { LANGUAGES } from "./languages.js";
   import Mark from "./Mark.svelte";
   import Marketplace from "./Marketplace.svelte";
@@ -30,12 +32,14 @@
   let seconds = $state(0);
   let attempt = $state();
   let step = $state(0);
+  let talking = $state(false);
 
   let pulse, line, attemptId, stopRinging, timer;
 
   const easy = (duration) => ({ duration: prefersReducedMotion.current ? 0 : duration, easing: cubicOut });
   const clock = $derived(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`);
   const tabbed = $derived(user && (screen in TABS || screen === "result"));
+  const titled = $derived(tabbed && TABS[screen]);
   const turns = $derived(
     lines.reduce((all, { id, who, text }) => {
       if (all.at(-1)?.who === who) all.at(-1).text += ` ${text}`;
@@ -144,7 +148,7 @@
     quiet();
     try {
       const { openLine } = await import("./call.js");
-      line = openLine({ onCaller, onYou, onVoice, onEnd });
+      line = openLine({ pushToTalk: user.settings.push_to_talk, onCaller, onYou, onVoice, onEnd });
       if (!(await line.allowMic())) {
         problem = "Prespond can't hear you. Allow the microphone in your browser, then answer again.";
         return;
@@ -152,6 +156,7 @@
       if (screen !== "ringing") return;
       lines = [];
       seconds = 0;
+      talking = false;
       await show("call");
       await line.connect(attemptId, language);
       timer = setInterval(() => seconds++, 1000);
@@ -161,6 +166,18 @@
     } finally {
       busy = false;
     }
+  }
+
+  function talk(on) {
+    if (on === talking || screen !== "call") return;
+    talking = on;
+    line.talk(on);
+  }
+
+  function onKey(event) {
+    if (screen !== "call" || !user.settings.push_to_talk || event.code !== user.settings.talk_key) return;
+    event.preventDefault();
+    talk(event.type === "keydown");
   }
 
   function onCaller(id, text) {
@@ -213,14 +230,18 @@
   <p class="problem" role="alert">{problem}</p>
 {/snippet}
 
-<svelte:window onhashchange={route} />
+<svelte:window onhashchange={route} onkeydown={onKey} onkeyup={onKey} onpointerup={() => talk(false)} onpointercancel={() => talk(false)} onblur={() => talk(false)} />
 
-<div class="page" class:tabbed data-screen={screen}>
+<div class={["page", { tabbed, titled }]} data-screen={screen}>
   <header>
-    <span class="wordmark">
-      <Mark />
-      Prespond
-    </span>
+    {#if titled}
+      <h1 tabindex="-1">{titled}</h1>
+    {:else}
+      <span class="wordmark">
+        <Mark />
+        Prespond
+      </span>
+    {/if}
     {#if screen === "call"}
       <time class="clock">{clock}</time>
     {/if}
@@ -264,7 +285,6 @@
           {/if}
           {@render alert()}
         {:else if screen in TABS}
-          <h1 tabindex="-1">{TABS[screen]}</h1>
           {@render alert()}
         {:else}
           <p class="score">{attempt.grade.score}</p>
@@ -291,12 +311,13 @@
     {:else if screen === "marketplace"}
       <Marketplace {user} onproblem={onProblem} />
     {:else if screen === "settings"}
-      <Settings bind:language onsignout={signOut} />
+      <Settings bind:language bind:settings={user.settings} onsignout={signOut} onproblem={onProblem} />
     {:else if screen === "call"}
       <div class="talk">
         <div class="lines" role="log" lang={language}>
           {#each turns.slice(-3) as said (said.id)}
             <p class={said.who} in:fly={{ y: 24, ...easy(400) }} animate:flip={easy(400)}>
+              <Face who={said.who} />
               <span lang="en">{said.who === "you" ? "You" : "Caller"}</span>
               {said.text}
             </p>
@@ -304,7 +325,12 @@
             <p class="caller" lang="en">Connecting…</p>
           {/each}
         </div>
-        <button type="button" class="action ruby" onclick={() => line.hangUp()}>Hang up</button>
+        <div class="choices controls">
+          {#if user.settings.push_to_talk}
+            <button type="button" class={["action hold", { plain: !talking }]} aria-pressed={talking} onpointerdown={() => talk(true)} oncontextmenu={(event) => event.preventDefault()}>Hold to talk<span class="key">&nbsp;({keyName(user.settings.talk_key)})</span></button>
+          {/if}
+          <button type="button" class="action ruby" onclick={() => line.hangUp()}>Hang up</button>
+        </div>
       </div>
     {:else if screen === "result"}
       <Result {attempt} />
