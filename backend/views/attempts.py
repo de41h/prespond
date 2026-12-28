@@ -44,7 +44,7 @@ async def create_attempt(user: CurrentUser, scenario: str | None = None):
 
 async def list_attempts(user: CurrentUser) -> Page[dict]:
     return await apaginate(
-        Attempt.filter(user=user)
+        Attempt.filter(user=user, started_at__isnull=False)
         .order_by("-created_at", "-id"),
         transformer=lambda attempts: [
             {
