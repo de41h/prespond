@@ -1,4 +1,5 @@
 from enum import StrEnum
+from uuid import UUID
 
 from tortoise import fields
 
@@ -14,6 +15,7 @@ class Difficulty(StrEnum):
 
 class Scenario(UUIDTimestampedModel):
     user = fields.ForeignKey(User, related_name="scenarios", null=True, on_delete=fields.SET_NULL)
+    user_id: UUID | None
     slug = fields.CharField(max_length=255, unique=True)
     title = fields.CharField(max_length=100)
     difficulty = fields.CharEnumField(Difficulty, max_length=10)

@@ -26,6 +26,7 @@ class ScenarioInput(StrictBaseModel):
 
 
 async def list_scenarios(user: CurrentUser) -> Page[dict]:
+    batch = set(await user.batch.all().values_list("id", flat=True))
     return await apaginate(
         visible_scenarios(user).order_by("title", "id"),
         transformer=lambda scenarios: [
@@ -34,7 +35,8 @@ async def list_scenarios(user: CurrentUser) -> Page[dict]:
                 "title": scenario.title,
                 "difficulty": scenario.difficulty,
                 "private": scenario.private,
-                "user_id": scenario.user_id,  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+                "user_id": scenario.user_id,
+                "added": scenario.id in batch,
             }
             for scenario in scenarios
         ],
@@ -49,14 +51,14 @@ async def create_scenario(data: ScenarioInput, user: CurrentUser):
 async def get_scenario(slug: str, user: CurrentUser):
     scenario = await find_scenario(slug, user)
     finished = await Attempt.filter(scenario=scenario, graded_at__isnull=False).only("id", "user_id", "grade")
-    players = {attempt.user_id for attempt in finished}  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
-    mine = scenario.user_id == user.id  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+    players = {attempt.user_id for attempt in finished}
+    mine = scenario.user_id == user.id
     return {
         "slug": scenario.slug,
         "title": scenario.title,
         "difficulty": scenario.difficulty,
         "private": scenario.private,
-        "user_id": scenario.user_id,  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+        "user_id": scenario.user_id,
         "players": len(players),
         "average_score": round(mean(a.grade.score for a in finished)) if finished else None,
         "prompt": scenario.prompt if mine or user.id in players else None,
@@ -66,6 +68,14 @@ async def get_scenario(slug: str, user: CurrentUser):
 async def edit_scenario(slug: str, data: ScenarioInput, user: CurrentUser):
     scenario = await find_own_scenario(slug, user)
     await scenario.update_from_dict(data.model_dump()).save()
+
+
+async def add_to_batch(slug: str, user: CurrentUser):
+    await user.batch.add(await find_scenario(slug, user))
+
+
+async def remove_from_batch(slug: str, user: CurrentUser):
+    await user.batch.remove(await find_scenario(slug, user))
 
 
 async def delete_scenario(slug: str, user: CurrentUser):

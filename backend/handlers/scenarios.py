@@ -36,14 +36,15 @@ async def find_scenario(slug: str, user: User) -> Scenario:
 
 async def find_own_scenario(slug: str, user: User) -> Scenario:
     scenario = await find_scenario(slug, user)
-    if scenario.user_id != user.id: raise HTTPException(403, "You can only change your own scenarios") # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
+    if scenario.user_id != user.id: raise HTTPException(403, "You can only change your own scenarios")
     return scenario
 
 
 async def pick_scenario(slug: str | None, user: User) -> Scenario:
     if slug is not None:
         return await find_scenario(slug, user)
-    slugs = await visible_scenarios(user).filter(Q(user=None) | Q(user=user)).values_list("slug", flat=True)
+    batch = await user.batch.all().values_list("id", flat=True)
+    slugs = await visible_scenarios(user).filter(Q(user=None) | Q(user=user) | Q(id__in=batch)).values_list("slug", flat=True)
     if not slugs:
         raise HTTPException(503, "No practice calls are ready yet")
     return await find_scenario(choice(slugs), user)
