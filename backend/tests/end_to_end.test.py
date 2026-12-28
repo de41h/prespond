@@ -336,7 +336,7 @@ def spoken(request, world, asha, attempt):
 def test_sarvam_listens_in_the_right_language(world, spoken):
     [listens] = sent(world, "listen")
     assert (listens["language_code"], listens["model"]) == (spoken[0], "saaras:v4")
-    assert (listens["stream_type"], listens["silence_duration_ms"]) == ("fast", "500")
+    assert (listens["stream_type"], listens["silence_duration_ms"], listens["prefix_padding_ms"]) == ("fast", "800", "500")
 
 
 def test_sarvam_speaks_in_the_right_language(world, spoken):

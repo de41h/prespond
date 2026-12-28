@@ -123,9 +123,10 @@ def fake(monkeypatch):
         class Speech(PassThrough):
             Settings = service.Settings
 
-            def __init__(self, api_key, settings):
+            def __init__(self, api_key, settings, prefix_padding_ms=None):
                 super().__init__()
                 self.settings = settings
+                self.prefix_padding_ms = prefix_padding_ms
                 fake.speech[name] = self
 
         return Speech
@@ -256,7 +257,8 @@ async def test_every_language_is_heard_and_spoken(dial, fake, code):
 async def test_listening_settings(dial, fake):
     await dial()
     used = fake.speech[EARS].settings
-    assert (used.model, used.stream_type, used.silence_duration_ms) == ("saaras:v4", "fast", 500)
+    assert (used.model, used.stream_type, used.silence_duration_ms) == ("saaras:v4", "fast", 800)
+    assert fake.speech[EARS].prefix_padding_ms == 500
 
 
 async def test_speaking_settings(dial, fake):

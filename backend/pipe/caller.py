@@ -72,7 +72,8 @@ async def run_call(transport: BaseTransport, scene: str, difficulty: str, langua
 
     stt = SarvamRealtimeSTTService(
         api_key=api_key,
-        settings=SarvamRealtimeSTTService.Settings(model="saaras:v4", language=Language(language), stream_type="fast", silence_duration_ms=500),
+        prefix_padding_ms=500,
+        settings=SarvamRealtimeSTTService.Settings(model="saaras:v4", language=Language(language), stream_type="fast", silence_duration_ms=800),
     )
     llm = SarvamLLMService(
         api_key=api_key,
