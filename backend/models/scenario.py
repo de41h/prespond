@@ -20,6 +20,7 @@ class Scenario(UUIDTimestampedModel):
     prompt = fields.TextField()
     private = fields.BooleanField(default=True)
     deleted = fields.BooleanField(default=False)
+    added_by = fields.ManyToManyField(User, related_name="batch", through="batches")
 
     class Meta(UUIDTimestampedModel.Meta):
         abstract = False
