@@ -148,12 +148,14 @@
     quiet();
     try {
       const { openLine } = await import("./call.js");
+      if (screen !== "ringing") return;
       line = openLine({ pushToTalk: user.settings.push_to_talk, onCaller, onYou, onVoice, onEnd });
-      if (!(await line.allowMic())) {
-        problem = "Prespond can't hear you. Allow the microphone in your browser, then answer again.";
+      const heard = await line.allowMic();
+      if (!heard || screen !== "ringing") {
+        line.hangUp();
+        if (screen === "ringing") problem = "Prespond can't hear you. Allow the microphone in your browser, then answer again.";
         return;
       }
-      if (screen !== "ringing") return;
       lines = [];
       seconds = 0;
       talking = false;
@@ -221,8 +223,8 @@
     }
   }
 
-  async function signOut() {
-    await api("/auth/logout", "POST").then(signedOut, (error) => (problem = error.message));
+  async function leave(path, method) {
+    await api(path, method).then(signedOut, onProblem);
   }
 </script>
 
@@ -311,7 +313,7 @@
     {:else if screen === "marketplace"}
       <Marketplace {user} onproblem={onProblem} />
     {:else if screen === "settings"}
-      <Settings bind:language bind:settings={user.settings} onsignout={signOut} onproblem={onProblem} />
+      <Settings bind:language bind:settings={user.settings} onsignout={() => leave("/auth/logout", "POST")} ondelete={() => leave("/auth/me", "DELETE")} onproblem={onProblem} />
     {:else if screen === "call"}
       <div class="talk">
         <div class="lines" role="log" lang={language}>

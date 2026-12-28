@@ -3,7 +3,7 @@
   import { keyName } from "./keys.js";
   import Language from "./Language.svelte";
 
-  let { language = $bindable(), settings = $bindable(), onsignout, onproblem } = $props();
+  let { language = $bindable(), settings = $bindable(), onsignout, ondelete, onproblem } = $props();
 
   let binding = $state(false);
   let bound = false;
@@ -30,6 +30,10 @@
     if (event.code !== "Escape") save({ talk_key: event.code });
   }
 
+  function remove() {
+    if (confirm("Delete your account? This hides your calls, scores and scenarios. Signing in again brings them back.")) ondelete();
+  }
+
   // Letting go of Space would click the button again.
   function letGo(event) {
     if (bound) event.preventDefault();
@@ -51,5 +55,8 @@
       <button type="button" class={["action small plain", { binding }]} aria-describedby="talk-key" onclick={() => (binding = !binding)}>{binding ? "Press a key, or Escape to cancel" : keyName(settings.talk_key)}</button>
     </div>
   {/if}
-  <button type="button" class="action plain danger" onclick={onsignout}>Sign out</button>
+  <div class="choices">
+    <button type="button" class="action plain" onclick={onsignout}>Sign out</button>
+    <button type="button" class="action plain danger" onclick={remove}>Delete my account</button>
+  </div>
 </div>

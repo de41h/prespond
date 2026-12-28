@@ -160,7 +160,6 @@ legend { padding: 0 var(--space-sm); margin-bottom: 4px; font-size: var(--text-s
 .settings > .pick small { max-width: 52ch; margin-top: 4px; font-weight: 400; }
 .bind { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); font-weight: 700; }
 .binding { box-shadow: inset 0 0 0 2px var(--ruby); color: var(--ruby); }
-.settings > .action { justify-self: start; padding-top: 0; border: 0; }
 
 .tabbed { padding-left: 72px; }
 /* The page is a sheet laid over the grey the sidebar sits on. */
