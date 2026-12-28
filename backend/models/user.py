@@ -17,6 +17,7 @@ class UserSettings(StrictBaseModel):
 class User(UUIDTimestampedModel):
     google_id = fields.CharField(max_length=255, unique=True)
     onboarded = fields.BooleanField(default=False, db_default=False)
+    deleted = fields.BooleanField(default=False, db_default=False)
     settings = fields.JSONField[UserSettings | dict](field_type=UserSettings, default=dict, db_default={})
     batch: fields.ManyToManyRelation[Scenario]
 

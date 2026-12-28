@@ -18,6 +18,9 @@ async def google_callback(request: Request):
         if error.error == "access_denied": return RedirectResponse("/")
         raise HTTPException(400, "Google sign-in failed, please try again")
     user, _ = await User.get_or_create(google_id=token["userinfo"]["sub"])
+    if user.deleted:
+        user.deleted = False
+        await user.save(update_fields=["deleted"])
     request.session.clear()
     request.session["user_id"] = str(user.id)
     return RedirectResponse("/")
@@ -35,6 +38,12 @@ async def finish_onboarding(user: CurrentUser):
 async def save_settings(user: CurrentUser, body: UserSettings):
     user.settings = body
     await user.save(update_fields=["settings"])
+
+
+async def delete_account(request: Request, user: CurrentUser):
+    user.deleted = True
+    await user.save(update_fields=["deleted"])
+    request.session.clear()
 
 
 async def logout(request: Request):
