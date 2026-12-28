@@ -66,7 +66,7 @@ async def test_signing_in_again_reuses_the_user(client, google):
         assert (await client.get(CALLBACK)).headers["location"] == "/"
     user = await User.get()
     assert user.google_id == "1"
-    assert (await client.get(ME)).json() == {"id": str(user.id)}
+    assert (await client.get(ME)).json() == {"id": str(user.id), "onboarded": False}
 
 
 async def test_switching_accounts_switches_the_user(client, google):
@@ -83,6 +83,16 @@ async def test_signing_in_clears_the_old_session(client, google, google_metadata
     assert "user_id" not in session(client)
     await client.get(CALLBACK)
     assert session(client).keys() == {"user_id"}
+
+
+async def test_onboarding_is_remembered_per_user(client, sign_in, user, other):
+    sign_in(user)
+    for _ in range(2):
+        assert (await client.post("/api/auth/onboarded")).status_code == 204
+    sign_in(await User.get(id=user.id))
+    assert (await client.get(ME)).json()["onboarded"] is True
+    sign_in(await User.get(id=other.id))
+    assert (await client.get(ME)).json()["onboarded"] is False
 
 
 async def test_cookie_is_protected(client, google):
@@ -179,7 +189,7 @@ async def test_signing_in_with_google(client, come_back):
     assert (reply.status_code, reply.headers["location"]) == (307, "/")
     user = await User.get()
     assert user.google_id == "7"
-    assert (await client.get(ME)).json() == {"id": str(user.id)}
+    assert (await client.get(ME)).json() == {"id": str(user.id), "onboarded": False}
 
 
 async def test_google_is_sent_our_secret_and_address(client, come_back, real_google):

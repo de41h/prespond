@@ -47,7 +47,6 @@
   onMount(() => {
     const codes = Object.keys(LANGUAGES);
     language = codes.find((code) => code === localStorage.language) ?? codes.find((code) => code.startsWith(navigator.language.slice(0, 2))) ?? language;
-    if (!localStorage.welcomed) screen = "welcome";
     start();
     return () => {
       stopRinging?.();
@@ -58,11 +57,17 @@
   async function start() {
     try {
       user = await api("/auth/me");
-      if (screen !== "welcome" && location.hash) route();
+      if (user.onboarded) localStorage.welcomed = "yes";
+      else if (localStorage.welcomed) saveOnboarded();
     } catch (error) {
       user = null;
-      if (error.status !== 401) problem = error.message;
+      if (error.status !== 401) {
+        problem = error.message;
+        return;
+      }
     }
+    if (!localStorage.welcomed) show("welcome");
+    else if (location.hash) route();
   }
 
   function route() {
@@ -77,7 +82,13 @@
 
   function getStarted() {
     localStorage.welcomed = "yes";
+    if (user) saveOnboarded();
     route();
+  }
+
+  // If this fails, the browser still remembers and tries again on the next visit.
+  function saveOnboarded() {
+    api("/auth/onboarded", "POST").catch(() => {});
   }
 
   function onProblem(error) {

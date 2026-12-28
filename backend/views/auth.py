@@ -24,7 +24,12 @@ async def google_callback(request: Request):
 
 
 async def me(user: CurrentUser):
-    return {"id": user.id}
+    return {"id": user.id, "onboarded": user.onboarded}
+
+
+async def finish_onboarding(user: CurrentUser):
+    user.onboarded = True
+    await user.save(update_fields=["onboarded"])
 
 
 async def logout(request: Request):

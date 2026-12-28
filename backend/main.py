@@ -28,6 +28,7 @@ auth_router = APIRouter(prefix="/auth", tags=["auth"])
 auth_router.add_api_route("/google", auth.google_login, methods=["GET"])
 auth_router.add_api_route("/google/callback", auth.google_callback, methods=["GET"])
 auth_router.add_api_route("/me", auth.me, methods=["GET"])
+auth_router.add_api_route("/onboarded", auth.finish_onboarding, methods=["POST"], status_code=204)
 auth_router.add_api_route("/logout", auth.logout, methods=["POST"], status_code=204)
 
 scenario_router = APIRouter(prefix="/scenarios", tags=["scenarios"])
