@@ -159,11 +159,10 @@ async def test_each_attempt_shows_its_own_details(client, sign_in, user, called,
 async def test_list_shows_only_own_attempts_newest_first(
     client, sign_in, user, other, scenario, scene
 ):
-    old = await Attempt.create(
-        user=user, scenario=scenario, scene=scene, grade=Grade(checklist={}, score=0)
-    )
-    new = await Attempt.create(user=user, scenario=scenario, scene=scene)
-    await Attempt.create(user=other, scenario=scenario, scene=scene)
+    made = {"scenario": scenario, "scene": scene, "started_at": datetime.now(UTC)}
+    old = await Attempt.create(user=user, grade=Grade(checklist={}, score=0), **made)
+    new = await Attempt.create(user=user, **made)
+    await Attempt.create(user=other, **made)
     sign_in(user)
     listed = (await client.get(ALL)).json()["items"]
     assert [(a["id"], a["title"], a["score"]) for a in listed] == [
@@ -173,10 +172,15 @@ async def test_list_shows_only_own_attempts_newest_first(
     assert listed[0].keys() == {"id", "title", "created_at", "score"}
 
 
+async def test_unanswered_calls_are_not_listed(client, sign_in, user, attempt):
+    sign_in(user)
+    assert (await client.get(ALL)).json()["items"] == []
+
+
 async def test_list_is_split_into_pages(client, sign_in, user, other, scenario, scene):
     made = [await Attempt.create(user=user, scenario=scenario, scene=scene) for _ in range(3)]
     await Attempt.create(user=other, scenario=scenario, scene=scene)
-    await Attempt.all().update(created_at=datetime.now(UTC))
+    await Attempt.all().update(created_at=datetime.now(UTC), started_at=datetime.now(UTC))
     sign_in(user)
     seen = []
     for page, count in [(1, 2), (2, 1), (3, 0)]:

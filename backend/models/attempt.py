@@ -1,4 +1,5 @@
 from typing import Literal
+from uuid import UUID
 
 from tortoise import fields
 
@@ -40,6 +41,7 @@ class Feedback(StrictBaseModel):
 
 class Attempt(UUIDTimestampedModel):
     user = fields.ForeignKey(User, related_name="attempts")
+    user_id: UUID
     scenario = fields.ForeignKey(Scenario, related_name="attempts", on_delete=fields.RESTRICT)
     scene = fields.JSONField(field_type=Scene)
     transcript = fields.JSONField(field_type=Transcript, null=True)

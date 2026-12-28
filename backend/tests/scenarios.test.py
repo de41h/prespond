@@ -12,6 +12,7 @@ INPUT = {"title": "Kitchen fire", "difficulty": "easy", "prompt": "secret"}
 PUBLIC = INPUT | {"private": False}
 ALL = "/api/scenarios"
 MINE = f"{ALL}/mine"
+BATCH = f"{MINE}/batch"
 PLAY_MINE = "/api/attempts?scenario=mine"
 
 
@@ -67,7 +68,7 @@ async def test_new_scenario_is_private_and_belongs_to_its_user(client, sign_in, 
         "private": True,
         "user_id": str(user.id),
     }
-    assert (await client.get(ALL)).json()["items"] == [summary]
+    assert (await client.get(ALL)).json()["items"] == [summary | {"added": False}]
     details = {"players": 0, "average_score": None, "prompt": "secret"}
     assert (await client.get(f"{ALL}/{slug}")).json() == summary | details
 
@@ -220,6 +221,50 @@ async def test_random_call_is_never_a_strangers(client, sign_in, other, shared):
     sign_in(other)
     assert (await client.post("/api/attempts")).status_code == 503
     assert not await Attempt.exists()
+
+
+async def added(client):
+    return {item["slug"]: item["added"] for item in (await client.get(ALL)).json()["items"]}
+
+
+async def test_batch_is_kept_per_user(client, sign_in, user, other, scenario, shared):
+    sign_in(other)
+    assert await added(client) == {"mine": False, "s": False}
+    for _ in range(2):
+        assert (await client.put(BATCH)).status_code == 204
+        assert await added(client) == {"mine": True, "s": False}
+    sign_in(user)
+    assert await added(client) == {"mine": False, "s": False}
+    assert (await client.delete(BATCH)).status_code == 204
+    sign_in(other)
+    assert await added(client) == {"mine": True, "s": False}
+    for _ in range(2):
+        assert (await client.delete(BATCH)).status_code == 204
+        assert await added(client) == {"mine": False, "s": False}
+
+
+async def test_random_call_can_come_from_your_batch(client, sign_in, other, shared):
+    sign_in(other)
+    await client.put(BATCH)
+    assert (await client.post("/api/attempts")).status_code == 201
+
+
+@pytest.mark.parametrize("change", [{"private": True}, {"deleted": True}], ids=str)
+async def test_batch_drops_scenarios_that_are_taken_back(client, sign_in, other, shared, change):
+    sign_in(other)
+    await client.put(BATCH)
+    await shared.update_from_dict(change).save()
+    assert await added(client) == {}
+    assert (await client.post("/api/attempts")).status_code == 503
+    assert (await client.put(BATCH)).status_code == 404
+
+
+async def test_batch_needs_a_scenario_you_can_see(client, sign_in, other, mine):
+    sign_in(other)
+    for url in (BATCH, f"{ALL}/x/batch"):
+        assert (await client.put(url)).status_code == 404
+        assert (await client.delete(url)).status_code == 404
+    assert not await other.batch.all()
 
 
 async def test_private_scenario_does_not_exist_for_others(client, sign_in, other, mine):
