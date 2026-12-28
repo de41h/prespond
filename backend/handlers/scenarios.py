@@ -7,16 +7,20 @@ from secrets import token_hex
 from fastapi import HTTPException
 from tortoise.expressions import Q
 from tortoise.queryset import QuerySet
+from tortoise.transactions import in_transaction
 
 from models import Scenario, User
 
 BUILT_IN = Path(__file__).parents[1] / "data"
+MAX_SHARED = 50
 
 
 async def load_data() -> None:
-    for file in BUILT_IN.glob("*.json"):
-        data = json.loads(file.read_bytes()) | {"private": False}
-        await Scenario.update_or_create(data, slug=data["slug"])
+    files = sorted(BUILT_IN.glob("*.json"))
+    scenes = [Scenario(**json.loads(file.read_bytes()) | {"private": False}) for file in files]
+    async with in_transaction():
+        await Scenario.filter(user=None, deleted=False).exclude(slug__in=[scene.slug for scene in scenes]).update(deleted=True)
+        await Scenario.bulk_create(scenes, on_conflict=["slug"], update_fields=["title", "difficulty", "prompt", "private", "deleted"])
 
 
 def make_slug(title: str) -> str:
@@ -25,7 +29,7 @@ def make_slug(title: str) -> str:
 
 
 def visible_scenarios(user: User) -> QuerySet[Scenario]:
-    return Scenario.filter(Q(private=False) | Q(user=user), deleted=False)
+    return Scenario.filter(Q(private=False) | Q(user=user), Q(user=None) | Q(user__deleted=False), deleted=False)
 
 
 async def find_scenario(slug: str, user: User) -> Scenario:
@@ -38,6 +42,14 @@ async def find_own_scenario(slug: str, user: User) -> Scenario:
     scenario = await find_scenario(slug, user)
     if scenario.user_id != user.id: raise HTTPException(403, "You can only change your own scenarios")
     return scenario
+
+
+async def save_scenario(scenario: Scenario, user: User) -> None:
+    async with in_transaction():
+        await User.select_for_update().get(id=user.id)
+        shared = Scenario.filter(user=user, private=False, deleted=False).exclude(id=scenario.id)
+        if not scenario.private and await shared.count() >= MAX_SHARED: raise HTTPException(409, f"You can share up to {MAX_SHARED} scenarios at a time. Make one private or delete it first.")
+        await scenario.save()
 
 
 async def pick_scenario(slug: str | None, user: User) -> Scenario:
