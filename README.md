@@ -1,12 +1,12 @@
 # Prespond
 
-**Practise taking the emergency call.**
+**Practise taking the emergency call.** Try it at [prespond.dxxxh.duckdns.org](https://prespond.dxxxh.duckdns.org).
 
 You are the 112 operator. Answer a call from a panicking AI caller in your language, find out where they are and what happened, and send the right help. Then see what you got right and what you forgot to ask.
 
 This is practice only. It never connects to 112 and doesn't replace official operator training. In a real emergency in India, call 112.
 
-Made for the Sarvam Year-End Hackathon with Sarvam (Saaras, Bulbul, Translate, Prism and 105B), Pipecat, Astro, Svelte, FastAPI, Neon and Vercel.
+Made for the Sarvam Year-End Hackathon with Sarvam (Saaras, Bulbul, Prism and 105B), Pipecat, Astro, Svelte, FastAPI, Neon and Vercel.
 
 ## Run the backend
 
@@ -23,7 +23,7 @@ Then open http://localhost:8000/api/health.
 
 ## Run the frontend
 
-You need [Node](https://nodejs.org) 22 or newer, with the backend running.
+You need [Node](https://nodejs.org) 22.23.4 or newer, with the backend running.
 
 ```bash
 cd frontend
