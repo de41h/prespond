@@ -23,7 +23,7 @@ Then open http://localhost:8000/api/health.
 
 ## Run the frontend
 
-You need [Node](https://nodejs.org) 22.23.4 or newer, with the backend running.
+You need [Node](https://nodejs.org) 26, with the backend running.
 
 ```bash
 cd frontend
