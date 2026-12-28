@@ -48,7 +48,7 @@
 - Cool running water for 20 minutes.
 - Remove nearby clothes and jewellery, not anything stuck.
 - Cover loosely with cling film or clean cotton cloth.
-- No cream, oil or butter; leave blisters alone.
+- No cream, oil, butter or toothpaste; leave blisters alone.
 - Chemical: brush off powder, remove clothes, rinse until help arrives.
 
 ## Clothes on fire
@@ -77,6 +77,7 @@
 ## Stroke
 - Check face, arms, speech.
 - Urgent even if symptoms stop.
+- No food or drink; swallowing may be hard.
 
 ## Seizure
 - Time it.
@@ -138,6 +139,7 @@
 - Let her choose a comfortable position and push when she feels the urge.
 - Head is out: tell her to stop pushing, and support head and shoulders.
 - Never pull the baby or cord, or press on her belly.
+- Do not cut the cord; leave it for the ambulance crew.
 - Baby on mother's bare chest; dry it and keep both warm.
 - Let the placenta come out by itself.
 - Baby not breathing normally: dry it and gently rub its back or soles; no better, baby CPR.
@@ -155,6 +157,7 @@
 - Warn traffic from 30 metres either side.
 - Engines off, handbrakes on, no smoking.
 - Do not move the injured unless in danger.
+- Leave a rider's helmet on unless removing it is essential.
 - Ask about vehicles, trapped people and fuel leaks.
 - A helper need not give their name.
 
