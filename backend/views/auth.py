@@ -1,5 +1,5 @@
 from authlib.integrations.starlette_client import OAuthError
-from fastapi import HTTPException, Request
+from fastapi import Request
 from fastapi.responses import RedirectResponse
 
 from handlers.auth import CurrentUser, oauth
@@ -14,9 +14,8 @@ async def google_login(request: Request):
 async def google_callback(request: Request):
     try:
         token = await oauth.google.authorize_access_token(request)
-    except OAuthError as error:
-        if error.error == "access_denied": return RedirectResponse("/")
-        raise HTTPException(400, "Google sign-in failed, please try again")
+    except OAuthError:
+        return RedirectResponse("/")
     user, _ = await User.get_or_create(google_id=token["userinfo"]["sub"])
     if user.deleted:
         user.deleted = False
