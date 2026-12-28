@@ -36,6 +36,8 @@ scenario_router.add_api_route("", scenarios.create_scenario, methods=["POST"], s
 scenario_router.add_api_route("/{slug}", scenarios.get_scenario, methods=["GET"])
 scenario_router.add_api_route("/{slug}", scenarios.edit_scenario, methods=["PUT"], status_code=204)
 scenario_router.add_api_route("/{slug}", scenarios.delete_scenario, methods=["DELETE"], status_code=204)
+scenario_router.add_api_route("/{slug}/batch", scenarios.add_to_batch, methods=["PUT"], status_code=204)
+scenario_router.add_api_route("/{slug}/batch", scenarios.remove_from_batch, methods=["DELETE"], status_code=204)
 
 attempt_router = APIRouter(prefix="/attempts", tags=["attempts"])
 attempt_router.add_api_route("", attempts.list_attempts, methods=["GET"])
