@@ -41,6 +41,7 @@ from settings import settings
 logger.configure(handlers=[{"sink": sys.stderr, "level": "INFO"}])
 
 MAX_STALL = 30
+MAX_REPLY = 400
 ROLES: dict[str, Literal["agent", "user"]] = {"assistant": "agent", "user": "user"}
 PICKED_UP = "(The operator has just picked up. Speak first.)"
 GONE_SILENT = "(The operator has gone silent. If they already ended the call, use the `end_call` tool and say nothing. Otherwise ask if they are still there.)"
@@ -67,7 +68,7 @@ def make_transport(websocket: WebSocket) -> BaseTransport:
 async def run_call(transport: BaseTransport, scene: str, difficulty: str, language: str, max_seconds: float, save: Callable[[Transcript], Awaitable[None]]) -> Transcript:
     api_key = settings.sarvam_api_key
     language_name, voice = LANGUAGES[language]
-    prompt = read("call").replace("@difficulty", difficulty).replace("@prompt", scene)
+    prompt = read("call").replace("@difficulty", difficulty).replace("@prompt", scene.replace("<", "("))
     prompt += f"\n# Language\n- Speak {language_name} the way people really talk, in its own script.\n"
 
     stt = SarvamRealtimeSTTService(
@@ -77,7 +78,7 @@ async def run_call(transport: BaseTransport, scene: str, difficulty: str, langua
     )
     llm = SarvamLLMService(
         api_key=api_key,
-        settings=SarvamLLMService.Settings(model="sarvam-105b-conversations", system_instruction=prompt),
+        settings=SarvamLLMService.Settings(model="sarvam-105b-conversations", system_instruction=prompt, max_tokens=MAX_REPLY),
         retry_on_timeout=True,
     )
     tts = SarvamTTSService(
