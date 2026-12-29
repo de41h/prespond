@@ -1,23 +1,24 @@
 <script>
   import { onMount } from "svelte";
-  import { api, every } from "./api.js";
   import Difficulty from "./Difficulty.svelte";
   import Editor from "./Editor.svelte";
   import { t } from "./i18n.svelte.js";
+  import { kept, refresh, setAdded } from "./kept.svelte.js";
   import Mark from "./Mark.svelte";
   import Skeleton from "./Skeleton.svelte";
 
   let { user, onproblem } = $props();
 
-  let scenarios = $state();
+  const scenarios = $derived(kept.scenarios?.filter((one) => one.user_id && one.user_id !== user.id));
+  let failed = $state(false);
   let busy = $state(false);
   let editor;
 
   onMount(async () => {
     try {
-      scenarios = (await every("/scenarios")).filter((one) => one.user_id && one.user_id !== user.id);
+      await refresh("scenarios");
     } catch (error) {
-      scenarios = null;
+      failed = true;
       onproblem(error);
     }
   });
@@ -25,8 +26,7 @@
   async function toggle(one) {
     busy = true;
     try {
-      await api(`/scenarios/${one.slug}/batch`, one.added ? "DELETE" : "PUT");
-      one.added = !one.added;
+      await setAdded(one.slug, !one.added);
     } catch (error) {
       onproblem(error);
     } finally {
@@ -55,7 +55,7 @@
       <p>{t("Write an emergency and share it. Anyone can then add it to their own calls, and theirs will show up here.")}</p>
       <button type="button" class="action" onclick={() => editor.open()}>{t("Write your own scenario")}</button>
     </div>
-  {:else if scenarios === undefined}
+  {:else if !failed}
     <Skeleton />
   {/if}
 </div>

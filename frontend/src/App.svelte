@@ -8,6 +8,7 @@
   import Attempts from "./Attempts.svelte";
   import Home from "./Home.svelte";
   import { chosen, restoreLanguage, t } from "./i18n.svelte.js";
+  import { kept, refresh } from "./kept.svelte.js";
   import { keyName } from "./keys.js";
   import Language from "./Language.svelte";
   import Mark from "./Mark.svelte";
@@ -229,6 +230,7 @@
       const graded = await grade(id);
       if (screen !== "grading" || attemptId !== id) return;
       attempt = graded;
+      if (kept.calls) refresh("calls").catch(() => {});
       await show("result");
     } catch (error) {
       if (screen !== "grading" || attemptId !== id) return;

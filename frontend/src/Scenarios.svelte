@@ -1,19 +1,21 @@
 <script>
-  import { onMount } from "svelte";
-  import { api, every } from "./api.js";
+  import { onMount, untrack } from "svelte";
+  import { api } from "./api.js";
   import Editor from "./Editor.svelte";
   import Difficulty from "./Difficulty.svelte";
   import { level, t } from "./i18n.svelte.js";
+  import { kept, refresh } from "./kept.svelte.js";
   import Language from "./Language.svelte";
   import Skeleton from "./Skeleton.svelte";
   import Pulse from "./Pulse.svelte";
 
   let { user, busy, scenario = $bindable(), onring, onproblem } = $props();
 
-  let scenarios = $state();
+  let failed = $state(false);
   let filter = $state("all");
   let editor;
 
+  const scenarios = $derived(kept.scenarios?.filter((one) => !one.user_id || one.user_id === user.id || one.added));
   const LEVELS = ["easy", "medium", "hard"];
   const FILTERS = $derived([
     ["all", t("All"), () => true],
@@ -30,12 +32,16 @@
 
   onMount(load);
 
+  // A new list may no longer have the picked scenario.
+  $effect(() => {
+    if (scenarios && !scenarios.some((one) => one.slug === untrack(() => scenario))) scenario = "";
+  });
+
   async function load() {
     try {
-      scenarios = (await every("/scenarios")).filter((one) => !one.user_id || one.user_id === user.id || one.added);
-      if (!scenarios.some((one) => one.slug === scenario)) scenario = "";
+      await refresh("scenarios");
     } catch (error) {
-      scenarios ??= null;
+      failed = true;
       onproblem(error);
     }
   }
@@ -63,7 +69,7 @@
         {/each}
       </div>
       <button type="button" class="action small plain" onclick={() => editor.open()}>{t("Write your own scenario")}</button>
-      {#if scenarios === undefined}
+      {#if !scenarios && !failed}
         <Skeleton />
       {:else}
         <div class="list" role="radiogroup" aria-label={t("Scenarios")}>

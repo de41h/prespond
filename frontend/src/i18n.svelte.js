@@ -19,6 +19,9 @@ export const day = (date, options) =>
 
 export async function speak(language) {
   chosen.language = language;
+  // Its letters load alongside the words, instead of after them.
+  const [name, script] = LANGUAGES[language];
+  document.fonts.load(`1em ${getComputedStyle(document.documentElement).getPropertyValue(`--anek-${script}`)}`, name).catch(() => {});
   const found = (await files[`./locales/${language}.json`]?.().catch(() => {})) ?? {};
   if (chosen.language !== language) return;
   words = found;

@@ -73,6 +73,7 @@ main { display: flex; flex-direction: column; min-width: 0; }
   flex: none;
   height: 176px;
   overflow: clip;
+  content-visibility: auto;
   background:
     linear-gradient(rgb(var(--grid) / 0.16) 1px, transparent 1px) 0 0 / 60px 60px,
     linear-gradient(90deg, rgb(var(--grid) / 0.16) 1px, transparent 1px) 0 0 / 60px 60px,
@@ -82,6 +83,8 @@ main { display: flex; flex-direction: column; min-width: 0; }
 }
 .band.tall .pulse { height: clamp(180px, 36svh, 400px); }
 .pulse svg { display: block; width: 100%; height: 100%; }
+/* The big line moves on its own layer, so the paper behind it isn't redrawn every frame. */
+.band .pulse svg { will-change: transform; }
 :is(.pulse, .wordmark, .empty) path { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
 path.panic:nth-child(n) { stroke: var(--ruby); }
 
@@ -113,7 +116,7 @@ h1:not(:lang(en)) { max-width: 20ch; }
 .action.ruby:hover { background: color-mix(in oklab, var(--ruby), var(--ink) 25%); }
 .action.danger { color: var(--ruby); }
 .action:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
-.action.skeleton { width: 180px; border-color: transparent; cursor: default; }
+.action.skeleton { width: 180px; border-color: transparent; pointer-events: none; }
 a.action:has(.google) { gap: var(--space-sm); }
 .google { width: 24px; padding: 3px; border-radius: 6px; background: #ffffff; }
 .hold { gap: var(--space-xs); min-width: 13rem; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -179,7 +182,8 @@ option { font-family: system-ui, sans-serif; }
 .empty svg { width: 96px; margin-bottom: var(--space-md); }
 .empty .action { margin-top: var(--space-md); }
 
-.skeleton { background: var(--mist) linear-gradient(90deg, transparent, #eae7e9, transparent) no-repeat -100% 0 / 50% 100%; animation: shimmer 1.4s linear infinite; }
+.skeleton { position: relative; overflow: hidden; background: var(--mist); }
+.skeleton::after { content: ""; position: absolute; inset: 0 50% 0 0; background: linear-gradient(90deg, transparent, #eae7e9, transparent); transform: translateX(-100%); animation: shimmer 1.4s linear infinite; }
 .list .skeleton { width: 40%; height: 16px; margin: 20px var(--space-md); border-radius: 8px; }
 .list .skeleton:nth-child(3n + 2) { width: 56%; }
 .list .skeleton:nth-child(3n) { width: 32%; }
@@ -304,7 +308,7 @@ details p:last-child { margin-bottom: var(--space-lg); }
 /* Hides the prerendered home page until the right language or tab loads, for three seconds at most. */
 .waiting :is(header, main, footer, .tabs a span) { animation: hide 3s; }
 @keyframes hide { from, to { visibility: hidden; } }
-@keyframes shimmer { to { background-position: 200% 0; } }
+@keyframes shimmer { to { transform: translateX(200%); } }
 @keyframes appear { from { opacity: 0; } }
 @keyframes open { from { opacity: 0; transform: scale(0.96); } }
 
@@ -361,5 +365,5 @@ details p:last-child { margin-bottom: var(--space-lg); }
   .tabs a[aria-current] { box-shadow: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after, ::details-content { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after, ::details-content { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
 }
