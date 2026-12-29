@@ -53,7 +53,7 @@
   {#if settings.push_to_talk}
     <div class="bind">
       <span id="talk-key">{t("Talk key")}</span>
-      <button type="button" class={["action small plain", { binding }]} aria-describedby="talk-key" onclick={() => (binding = !binding)}>{binding ? t("Press a key, or Escape to cancel") : keyName(settings.talk_key)}</button>
+      <button type="button" class={["action plain", { binding }]} aria-describedby="talk-key" onclick={() => (binding = !binding)}>{binding ? t("Press a key, or Escape to cancel") : keyName(settings.talk_key)}</button>
     </div>
   {/if}
   <div class="choices">

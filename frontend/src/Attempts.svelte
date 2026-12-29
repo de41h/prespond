@@ -16,7 +16,7 @@
 
   async function load(wanted) {
     try {
-      const reply = await api(`/attempts?size=20&page=${wanted}`);
+      const reply = await api(`/attempts?size=24&page=${wanted}`);
       calls = [...(calls ?? []), ...reply.items];
       ({ page, pages } = reply);
     } catch (error) {
@@ -28,24 +28,27 @@
 
 <div class="desk">
   {#if calls?.length}
-    <ul class="list">
+    <ul class="cards">
       {#each calls as { id, title, created_at, score }}
         <li>
           <a href="#{id}">
-            <span>{t(title)}</span>
-            <time datetime={created_at}>{day(created_at, { day: "numeric", month: "short" })}</time>
-            {#if score === null}<small>{t("Not graded yet")}</small>{:else}<span class="visually-hidden">{t("{score} out of 100", { score })}</span><b aria-hidden="true">{score}</b>{/if}
+            <div>
+              <h2>{t(title)}</h2>
+              <time datetime={created_at}>{day(created_at, { day: "numeric", month: "short" })}</time>
+            </div>
+            <span class="visually-hidden">{score === null ? t("Not graded yet") : t("{score} out of 100", { score })}</span>
+            <b aria-hidden="true">{score ?? "–"}</b>
           </a>
         </li>
       {/each}
     </ul>
-    {#if page < pages}<button type="button" class="quiet" onclick={() => load(page + 1)}>{t("Show older attempts")}</button>{/if}
+    {#if page < pages}<button type="button" class="action plain" onclick={() => load(page + 1)}>{t("Load more")}</button>{/if}
   {:else if calls}
     <div class="empty">
       <Mark />
       <p><Say text={t("You haven’t taken a call yet. [Pick your first one], and your score will show up here.")} href="#scenarios" /></p>
     </div>
   {:else if calls === undefined}
-    <Skeleton />
+    <Skeleton cards />
   {/if}
 </div>

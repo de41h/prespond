@@ -3,5 +3,5 @@
 </script>
 
 <div class={cards ? "cards" : "list"} aria-hidden="true">
-  {#each { length: cards ? 6 : 8 }}<div class="skeleton"></div>{/each}
+  {#each { length: cards ? 12 : 16 }}<div class="skeleton"></div>{/each}
 </div>

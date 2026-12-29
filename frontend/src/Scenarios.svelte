@@ -58,8 +58,9 @@
     <div class="scenarios">
       <div class="filters">
         {#each FILTERS as [name, label] (name)}
-          <button type="button" aria-pressed={name === current} onclick={() => (filter = name)}>{label}</button>
+          <button type="button" class={["action small", { plain: name !== current }]} aria-pressed={name === current} onclick={() => (filter = name)}>{label}</button>
         {/each}
+        <button type="button" class="action" onclick={() => editor.open()}>{t("Write your own scenario")}</button>
       </div>
       {#if scenarios === undefined}
         <Skeleton />
@@ -80,14 +81,13 @@
                 <span>{title(one)}{#if one.user_id === user.id && !one.private}<small>{t("Shared")}</small>{/if}</span>
               </label>
               {#if one.user_id === user.id}
-                <button type="button" class="quiet" aria-label={t("Edit {title}", one)} onclick={() => edit(one.slug)}>{t("Edit")}</button>
+                <button type="button" class="action tiny plain" aria-label={t("Edit {title}", one)} onclick={() => edit(one.slug)}>{t("Edit")}</button>
               {/if}
               <Stars difficulty={one.difficulty} id="stars-{one.slug}" />
             </div>
           {/each}
         </div>
       {/if}
-      <button type="button" class="quiet" onclick={() => editor.open()}>{t("Write your own scenario")}</button>
     </div>
 
     <div class="dock">
@@ -96,7 +96,7 @@
         {#if picked}<Stars difficulty={picked.difficulty} />{/if}
       </div>
       <Language label={t("Language:")} />
-      <button class="action ruby" disabled={busy}>{t("Ring me")}</button>
+      <button class="action" disabled={busy}>{t("Ring me")}</button>
       <p class="stats" role="status">
         {#if scenario}
           {#await api(`/scenarios/${scenario}`) then { players, average_score }}

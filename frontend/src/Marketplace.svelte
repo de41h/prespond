@@ -37,12 +37,13 @@
 
 <div class="desk">
   {#if scenarios?.length}
-    <p>{t("Scenarios other people have shared. Add one, and it shows up with your own under Scenarios.")}</p>
     <ul class="cards">
       {#each scenarios as one}
         <li class={{ added: one.added }}>
-          <Stars difficulty={one.difficulty} />
-          <h2>{one.title}</h2>
+          <div>
+            <h2>{one.title}</h2>
+            <Stars difficulty={one.difficulty} />
+          </div>
           <button type="button" class="action small" class:plain={one.added} aria-label={one.added ? t("Remove {title}", one) : t("Add {title}", one)} disabled={busy} onclick={() => toggle(one)}>
             {one.added ? t("Remove") : t("Add")}
           </button>

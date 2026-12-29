@@ -34,7 +34,7 @@
     <p>{t("Write a scenario and keep it to yourself, or share it in the marketplace for others to add to theirs.")}</p>
   </section>
 
-  <section class="wide">
+  <section class="half">
     <h2>{t("Only practice")}</h2>
     <p>{t("Prespond is for new call takers, volunteers and anyone who wants to stay calm under pressure. It doesn’t replace official operator training.")}</p>
   </section>

@@ -80,8 +80,8 @@
     <p class="problem" role="alert">{t(problem)}</p>
     <div class="choices">
       <button class="action" disabled={busy}>{t("Save scenario")}</button>
-      <button type="button" class="quiet" onclick={() => dialog.close()}>{t("Close")}</button>
-      {#if draft.slug}<button type="button" class="quiet danger" onclick={remove} disabled={busy}>{t("Delete")}</button>{/if}
+      <button type="button" class="action plain" onclick={() => dialog.close()}>{t("Close")}</button>
+      {#if draft.slug}<button type="button" class="action plain danger" onclick={remove} disabled={busy}>{t("Delete")}</button>{/if}
     </div>
   </form>
 </dialog>

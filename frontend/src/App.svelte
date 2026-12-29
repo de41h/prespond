@@ -289,7 +289,7 @@
           <p class="lead">{t("Your microphone turns on when you answer.")}</p>
           <div class="choices">
             <button type="button" class="action" onclick={answer} disabled={busy}>{t("Answer")}</button>
-            <button type="button" class="quiet" onclick={() => pickAgain()} disabled={busy}>{t("Not now")}</button>
+            <button type="button" class="action plain" onclick={() => pickAgain()} disabled={busy}>{t("Not now")}</button>
           </div>
           {@render alert()}
         {:else if screen === "call"}
@@ -299,7 +299,7 @@
           {#if problem}
             <div class="choices">
               <button type="button" class="action" onclick={() => showGrade(attemptId)}>{t("Grade it again")}</button>
-              <button type="button" class="quiet" onclick={() => pickAgain()}>{t("Take another call")}</button>
+              <button type="button" class="action plain" onclick={() => pickAgain()}>{t("Take another call")}</button>
             </div>
           {:else}
             <p class="lead">{t("This takes a few seconds.")}</p>
@@ -349,7 +349,7 @@
         </div>
         <div class="choices controls">
           {#if user.settings.push_to_talk}
-            <button type="button" class={["action hold", { plain: !talking }]} aria-pressed={talking} onpointerdown={() => talk(true)} oncontextmenu={(event) => event.preventDefault()}>{t("Hold to talk")}<span class="key">&nbsp;({keyName(user.settings.talk_key)})</span></button>
+            <button type="button" class={["action hold", { plain: !talking }]} aria-pressed={talking} onpointerdown={() => talk(true)} oncontextmenu={(event) => event.preventDefault()}>{t("Hold to talk")}<span class="key">({keyName(user.settings.talk_key)})</span></button>
           {/if}
           <button type="button" class="action ruby" onclick={() => line.hangUp()}>{t("Hang up")}</button>
         </div>
