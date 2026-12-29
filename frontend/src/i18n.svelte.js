@@ -28,5 +28,5 @@ export async function speak(language) {
 export async function restoreLanguage() {
   const codes = Object.keys(LANGUAGES);
   await speak(codes.find((code) => code === localStorage.language) ?? codes.find((code) => code.startsWith(navigator.language.slice(0, 2))) ?? chosen.language);
-  document.documentElement.classList.remove("translating");
+  document.documentElement.classList.remove("waiting");
 }

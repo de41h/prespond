@@ -11,7 +11,7 @@
 
 ## Safety
 
-- It is only practice, never connects to 112, and always shows how to reach the real 112.
+- It is only practice and never connects to 112.
 - It gives and grades medical advice, using only proven, published guidance.
 - It doesn't replace official operator training.
 - Emergency numbers are real, but scenarios, callers and addresses are made up.

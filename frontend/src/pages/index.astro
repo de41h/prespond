@@ -7,4 +7,8 @@ import Layout from "../Layout.astro";
   description="Answer a call from a panicking AI caller in your own language, then see what you got right and what you missed."
 >
   <App client:load />
+  <script is:inline>
+    // Shows the sidebar before the app loads.
+    if (localStorage.user && localStorage.welcomed) document.querySelector(".page").classList.add("tabbed");
+  </script>
 </Layout>

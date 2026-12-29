@@ -10,7 +10,7 @@
   let panicked = $state("");
   let calm = $state("");
   const step = $derived(Math.max(24, height * 0.34));
-  const stroke = $derived(height * 0.13);
+  const stroke = $derived(height * 0.1);
 
   let points = [];
   let drift = 0;
@@ -40,6 +40,11 @@
     if (screen === "ringing") return { y: side(i) * shake * Math.cos(now / 30), curve: 0 };
     if (screen === "grading") return { y: side(i) * (0.4 + 0.35 * Math.sin(now / 260 - i * 0.7)), curve: 0.5 };
     const at = i / (points.length - 1);
+    if (screen === "home") {
+      const settled = at * at * (3 - 2 * at);
+      const swell = 1 + 0.12 * Math.sin(now / 900 - i * 0.6);
+      return { y: side(i) * swell * (JAGGED[i % JAGGED.length] * 0.88 * (1 - settled) + 0.3 * settled), curve: at < 0.4 ? 0.24 : 0.36 + 0.14 * settled };
+    }
     if (at < panic) return { y: side(i) * JAGGED[i % JAGGED.length], curve: 0 };
     return { y: side(i) * (0.7 - 0.5 * at), curve: 0.5 };
   }
@@ -67,7 +72,7 @@
       draw();
       return;
     }
-    const still = ["home", "result"].includes(screen);
+    const still = screen === "result";
     let before = performance.now();
     let next = requestAnimationFrame(function frame(now) {
       const passed = Math.min(50, Math.max(0, now - before));

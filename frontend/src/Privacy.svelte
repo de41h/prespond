@@ -33,7 +33,7 @@
   <p>{t("We share your data with nobody else, unless the law requires it. Their own policies cover how they handle it.")}</p>
 
   <h2>{t("Cookies")}</h2>
-  <p>{t("We use one cookie, which keeps you signed in for up to 14 days. Your browser also remembers your language and that you’ve seen the introduction. There are no ads, trackers or analytics.")}</p>
+  <p>{t("We use one cookie, which keeps you signed in for up to 14 days. Your browser also remembers your account ID, your settings, your language and that you’ve seen the introduction. There are no ads, trackers or analytics.")}</p>
 
   <h2>{t("Seeing or deleting your data")}</h2>
   <p><Say text={t("Your calls are under Attempts, and your scenarios are under Scenarios. You can delete a scenario, or your whole account in Settings. Deleting hides things but doesn’t erase them. When you delete your account, you are signed out, and nobody can see your calls or play your scenarios. We still keep them, and signing in again brings them back. You can also remove Prespond from your [Google account’s connections] at any time.")} href="https://myaccount.google.com/connections" /></p>

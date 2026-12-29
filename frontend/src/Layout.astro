@@ -15,7 +15,7 @@ const { title, description } = Astro.props;
     <link rel="icon" href="/favicon.svg" />
     {Object.keys(fontData).map((name) => <Font cssVariable={name} preload={name === "--anek-latin"} />)}
     <script is:inline>
-      if (!(localStorage.language ?? navigator.language).startsWith("en")) document.documentElement.classList.add("translating");
+      if (!(localStorage.language ?? navigator.language).startsWith("en") || (localStorage.user && location.hash)) document.documentElement.classList.add("waiting");
     </script>
   </head>
   <body>

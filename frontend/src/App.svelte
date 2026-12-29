@@ -17,7 +17,7 @@
   import Pulse from "./Pulse.svelte";
   import Result from "./Result.svelte";
   import { startRinging } from "./ring.js";
-  import Say from "./Say.svelte";
+  import Sample from "./Sample.svelte";
   import Scenarios from "./Scenarios.svelte";
   import Settings from "./Settings.svelte";
   import Welcome from "./Welcome.svelte";
@@ -62,20 +62,32 @@
     document.title = t("Prespond: practise taking the 112 call");
   });
 
+  // Remembering who is signed in lets the next visit show everything while the backend wakes up.
+  $effect(() => {
+    if (user) localStorage.user = JSON.stringify(user);
+    else if (user === null) localStorage.removeItem("user");
+  });
+
   async function start() {
+    const remembered = localStorage.user && localStorage.welcomed;
+    if (remembered) {
+      user = JSON.parse(localStorage.user);
+      if (location.hash) route();
+    }
     try {
       user = await api("/auth/me");
       if (user.onboarded) localStorage.welcomed = "yes";
       else if (localStorage.welcomed) saveOnboarded();
     } catch (error) {
-      user = null;
       if (error.status !== 401) {
+        user ??= null;
         problem = error.message;
         return;
       }
+      user = null;
     }
     if (!localStorage.welcomed) show("welcome");
-    else if (location.hash) route();
+    else if (location.hash && !(remembered && user)) route();
   }
 
   function route() {
@@ -254,7 +266,7 @@
       <Language small />
     {/if}
   </header>
-  {#if tabbed}<Nav {screen} />{/if}
+  {#if tabbed || user === undefined}<Nav {screen} />{/if}
 
   <main>
     <div class="band" class:tall={["home", "ringing", "grading", "welcome"].includes(screen)}>
@@ -263,12 +275,13 @@
           <Welcome bind:step ondone={getStarted} />
         {:else if screen === "home"}
           <h1 tabindex="-1">{t("Take the 112 call before it’s real.")}</h1>
-          <p class="lead">{t("A panicking AI caller rings you, in your own language.")}</p>
           {#if user === null}
             <a class="action" href="/api/auth/google">{t("Sign in with Google")}</a>
             <p class="note">{t("Google only confirms it’s you, so your practice calls stay yours. We never see your name or email.")}</p>
           {:else if user}
             <a class="action" href="#scenarios">{t("Take a call")}</a>
+          {:else}
+            <span class="action skeleton"></span>
           {/if}
           {@render alert()}
         {:else if screen === "ringing"}
@@ -303,6 +316,7 @@
           </div>
         {/if}
       </div>
+      {#if screen === "home"}<Sample />{/if}
       {#if screen === "welcome"}
         <Pulse screen="result" score={[0, 35, 70, 100][step]} />
       {:else if screen === "home" || !(screen in TABS)}
@@ -345,10 +359,9 @@
     {/if}
   </main>
 
-  <footer>
-    <p><Say text={t("This is practice and never connects to 112. In a real emergency, [call 112].")} href="tel:112" /></p>
-    {#if screen === "home" || screen === "settings"}
+  {#if screen === "home" || screen === "settings"}
+    <footer>
       <nav><a href="/privacy">{t("Privacy")}</a><a href="/terms">{t("Terms")}</a></nav>
-    {/if}
-  </footer>
+    </footer>
+  {/if}
 </div>

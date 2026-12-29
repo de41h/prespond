@@ -2,19 +2,30 @@
   import { onMount } from "svelte";
   import { api, every } from "./api.js";
   import Editor from "./Editor.svelte";
-  import { chosen, level, t } from "./i18n.svelte.js";
-  import { LANGUAGES } from "./languages.js";
+  import { level, t } from "./i18n.svelte.js";
+  import Language from "./Language.svelte";
+  import Skeleton from "./Skeleton.svelte";
+  import Stars from "./Stars.svelte";
 
   let { user, busy, scenario = $bindable(), onring, onproblem } = $props();
 
-  let scenarios = $state([]);
+  let scenarios = $state();
+  let filter = $state("all");
   let editor;
 
-  const groups = $derived([
-    ...["easy", "medium", "hard"].map((name) => [level(name), scenarios.filter((one) => !one.user_id && one.difficulty === name)]),
-    [t("Yours"), scenarios.filter((one) => one.user_id === user.id)],
-    [t("From the marketplace"), scenarios.filter((one) => one.user_id && one.user_id !== user.id)],
+  const LEVELS = ["easy", "medium", "hard"];
+  const FILTERS = $derived([
+    ["all", t("All"), () => true],
+    ...LEVELS.map((name) => [name, level(name), (one) => one.difficulty === name]),
+    ...[
+      ["yours", t("Yours"), (one) => one.user_id === user.id],
+      ["added", t("From the marketplace"), (one) => one.user_id && one.user_id !== user.id],
+    ].filter(([, , fits]) => scenarios?.some(fits)),
   ]);
+  const [current, , fits] = $derived(FILTERS.find(([name]) => name === filter) ?? FILTERS[0]);
+  const found = $derived(LEVELS.flatMap((name) => (scenarios ?? []).filter((one) => one.difficulty === name && fits(one))));
+  const picked = $derived(scenarios?.find((one) => one.slug === scenario));
+  const title = (one) => (one.user_id ? one.title : t(one.title));
 
   onMount(load);
 
@@ -23,6 +34,7 @@
       scenarios = (await every("/scenarios")).filter((one) => !one.user_id || one.user_id === user.id || one.added);
       if (!scenarios.some((one) => one.slug === scenario)) scenario = "";
     } catch (error) {
+      scenarios ??= null;
       onproblem(error);
     }
   }
@@ -44,38 +56,47 @@
 <div class="desk">
   <form class="picker" onsubmit={onring}>
     <div class="scenarios">
-      <label class="pick">
-        <input type="radio" name="scenario" value="" bind:group={scenario} />
-        <span>{t("Surprise me")}</span>
-      </label>
-      <div class="groups">
-        {#each groups as [name, found] (name)}
-          {#if found.length}
-            <fieldset>
-              <legend>{name}</legend>
-              {#each found as one}
-                <div class="row">
-                  <label class="pick">
-                    <input type="radio" name="scenario" value={one.slug} bind:group={scenario} />
-                    <span>
-                      {one.user_id ? one.title : t(one.title)}
-                      {#if one.user_id}<small>{one.user_id === user.id && !one.private ? t("{level}, shared", { level: level(one.difficulty) }) : level(one.difficulty)}</small>{/if}
-                    </span>
-                  </label>
-                  {#if one.user_id === user.id}
-                    <button type="button" class="quiet" aria-label={t("Edit {title}", one)} onclick={() => edit(one.slug)}>{t("Edit")}</button>
-                  {/if}
-                </div>
-              {/each}
-            </fieldset>
-          {/if}
+      <div class="filters">
+        {#each FILTERS as [name, label] (name)}
+          <button type="button" aria-pressed={name === current} onclick={() => (filter = name)}>{label}</button>
         {/each}
       </div>
+      {#if scenarios === undefined}
+        <Skeleton />
+      {:else}
+        <div class="list" role="radiogroup" aria-label={t("Scenarios")}>
+          {#if current === "all"}
+            <div class="row">
+              <label class="pick">
+                <input type="radio" name="scenario" value="" bind:group={scenario} />
+                <span>{t("Random")}</span>
+              </label>
+            </div>
+          {/if}
+          {#each found as one (one.slug)}
+            <div class="row">
+              <label class="pick">
+                <input type="radio" name="scenario" value={one.slug} bind:group={scenario} aria-describedby="stars-{one.slug}" />
+                <span>{title(one)}{#if one.user_id === user.id && !one.private}<small>{t("Shared")}</small>{/if}</span>
+              </label>
+              {#if one.user_id === user.id}
+                <button type="button" class="quiet" aria-label={t("Edit {title}", one)} onclick={() => edit(one.slug)}>{t("Edit")}</button>
+              {/if}
+              <Stars difficulty={one.difficulty} id="stars-{one.slug}" />
+            </div>
+          {/each}
+        </div>
+      {/if}
       <button type="button" class="quiet" onclick={() => editor.open()}>{t("Write your own scenario")}</button>
     </div>
 
     <div class="dock">
-      <button class="action" disabled={busy}>{t("Ring me")}</button>
+      <div class="picked">
+        <h2>{picked ? title(picked) : t("Random")}</h2>
+        {#if picked}<Stars difficulty={picked.difficulty} />{/if}
+      </div>
+      <Language label={t("Language:")} />
+      <button class="action ruby" disabled={busy}>{t("Ring me")}</button>
       <p class="stats" role="status">
         {#if scenario}
           {#await api(`/scenarios/${scenario}`) then { players, average_score }}
@@ -87,11 +108,8 @@
               {t("Nobody has finished this call yet.")}
             {/if}
           {:catch}{/await}
-        {:else}
-          {t("Prespond picks the emergency for you.")}
         {/if}
       </p>
-      <p class="speaks">{t("The caller speaks {language}.", { language: LANGUAGES[chosen.language][0] })} <a href="#settings">{t("Change")}</a></p>
     </div>
   </form>
 </div>
