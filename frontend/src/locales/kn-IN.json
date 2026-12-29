@@ -39,7 +39,7 @@
   "Not graded yet": "ಇನ್ನೂ ಅಂಕ ಬಂದಿಲ್ಲ",
   "{score} out of 100": "100 ಕ್ಕೆ {score}",
   "Load more": "ಇನ್ನಷ್ಟು ತೋರಿಸಿ",
-  "You haven’t taken a call yet. [Pick your first one], and your score will show up here.": "ನೀವು ಇನ್ನೂ ಯಾವ ಕರೆಯನ್ನೂ ತೆಗೆದುಕೊಂಡಿಲ್ಲ. [ನಿಮ್ಮ ಮೊದಲ ಕರೆ ಆರಿಸಿ], ನಿಮ್ಮ ಅಂಕ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.",
+  "You haven’t taken a call yet. Pick your first one, and your score will show up here.": "ನೀವು ಇನ್ನೂ ಯಾವ ಕರೆಯನ್ನೂ ತೆಗೆದುಕೊಂಡಿಲ್ಲ. ನಿಮ್ಮ ಮೊದಲ ಕರೆ ಆರಿಸಿ, ನಿಮ್ಮ ಅಂಕ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.",
   "Delete “{title}”? You can't undo this.": "“{title}” ಅಳಿಸಬೇಕೇ? ಇದನ್ನು ಮರಳಿ ತರಲಾಗದು.",
   "Edit your scenario": "ನಿಮ್ಮ ಸನ್ನಿವೇಶ ಬದಲಿಸಿ",
   "Write your own scenario": "ನಿಮ್ಮದೇ ಸನ್ನಿವೇಶ ಬರೆಯಿರಿ",

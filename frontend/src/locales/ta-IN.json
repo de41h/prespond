@@ -39,7 +39,7 @@
   "Not graded yet": "இன்னும் மதிப்பெண் இல்லை",
   "{score} out of 100": "100-க்கு {score}",
   "Load more": "மேலும் காட்டு",
-  "You haven’t taken a call yet. [Pick your first one], and your score will show up here.": "நீங்கள் இன்னும் எந்த அழைப்பையும் எடுக்கவில்லை. [முதல் அழைப்பைத் தேர்ந்தெடுங்கள்], உங்கள் மதிப்பெண் இங்கே தெரியும்.",
+  "You haven’t taken a call yet. Pick your first one, and your score will show up here.": "நீங்கள் இன்னும் எந்த அழைப்பையும் எடுக்கவில்லை. முதல் அழைப்பைத் தேர்ந்தெடுங்கள், உங்கள் மதிப்பெண் இங்கே தெரியும்.",
   "Delete “{title}”? You can't undo this.": "“{title}” நீக்கவா? இதைத் திரும்பப் பெற முடியாது.",
   "Edit your scenario": "நீங்கள் எழுதிய சூழ்நிலையை மாற்றுங்கள்",
   "Write your own scenario": "புதிய சூழ்நிலையை எழுதுங்கள்",

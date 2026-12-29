@@ -16,6 +16,7 @@ const SCRIPTS = {
 };
 
 export default defineConfig({
+  site: "https://prespond.dxxxh.duckdns.org",
   integrations: [svelte()],
   devToolbar: { enabled: false },
   fonts: Object.entries(SCRIPTS).map(([script, subset]) => ({

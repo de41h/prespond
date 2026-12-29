@@ -33,6 +33,6 @@
     <button type="button" class="action" onclick={ondone}>{t("Get started")}</button>
   {/if}
   {#if step}<button type="button" class="action plain" onclick={() => go(step - 1)}>{t("Back")}</button>{/if}
-  {#if step < STEPS.length - 1}<button type="button" class="action plain" onclick={ondone}>{t("Skip")}</button>{/if}
+  {#if step < STEPS.length - 1}<button type="button" class="action quiet" onclick={ondone}>{t("Skip")}</button>{/if}
   <span>{t("{step} of {steps}", { step: step + 1, steps: STEPS.length })}</span>
 </div>

@@ -61,8 +61,8 @@
         {#each FILTERS as [name, label] (name)}
           <button type="button" class="filter" aria-pressed={name === current} onclick={() => (filter = name)}>{label}</button>
         {/each}
-        <button type="button" class="action small plain" onclick={() => editor.open()}>{t("Write your own scenario")}</button>
       </div>
+      <button type="button" class="action small plain" onclick={() => editor.open()}>{t("Write your own scenario")}</button>
       {#if scenarios === undefined}
         <Skeleton />
       {:else}
@@ -96,7 +96,7 @@
       <div class="set">
         <div class="picked">
           <h2>{picked ? title(picked) : t("Random")}</h2>
-          {#if picked}<Difficulty difficulty={picked.difficulty} />{/if}
+          {#if picked}<Difficulty difficulty={picked.difficulty} />{:else}<small>{LEVELS.map(level).join(" / ")}</small>{/if}
         </div>
         <Language />
         <button class="action" disabled={busy}>{t("Ring me")}</button>

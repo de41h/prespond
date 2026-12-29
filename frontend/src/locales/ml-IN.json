@@ -39,7 +39,7 @@
   "Not graded yet": "ഇതുവരെ സ്കോർ ആയിട്ടില്ല",
   "{score} out of 100": "100-ൽ {score}",
   "Load more": "കൂടുതൽ കാണിക്കൂ",
-  "You haven’t taken a call yet. [Pick your first one], and your score will show up here.": "നിങ്ങൾ ഇതുവരെ ഒരു കോളും എടുത്തിട്ടില്ല. [ആദ്യത്തേത് തിരഞ്ഞെടുക്കൂ], നിങ്ങളുടെ സ്കോർ ഇവിടെ കാണാം.",
+  "You haven’t taken a call yet. Pick your first one, and your score will show up here.": "നിങ്ങൾ ഇതുവരെ ഒരു കോളും എടുത്തിട്ടില്ല. ആദ്യത്തേത് തിരഞ്ഞെടുക്കൂ, നിങ്ങളുടെ സ്കോർ ഇവിടെ കാണാം.",
   "Delete “{title}”? You can't undo this.": "“{title}” ഇല്ലാതാക്കണോ? ഇത് തിരികെ കൊണ്ടുവരാനാകില്ല.",
   "Edit your scenario": "നിങ്ങൾ എഴുതിയ സാഹചര്യം മാറ്റൂ",
   "Write your own scenario": "സ്വന്തമായി ഒരു സാഹചര്യം എഴുതൂ",

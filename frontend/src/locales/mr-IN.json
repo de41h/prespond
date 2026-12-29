@@ -39,7 +39,7 @@
   "Not graded yet": "अजून स्कोअर नाही",
   "{score} out of 100": "100 पैकी {score}",
   "Load more": "आणखी दाखवा",
-  "You haven’t taken a call yet. [Pick your first one], and your score will show up here.": "तुम्ही अजून एकही कॉल घेतलेला नाही. [तुमचा पहिला कॉल निवडा], मग तुमचा स्कोअर इथे दिसेल.",
+  "You haven’t taken a call yet. Pick your first one, and your score will show up here.": "तुम्ही अजून एकही कॉल घेतलेला नाही. तुमचा पहिला कॉल निवडा, मग तुमचा स्कोअर इथे दिसेल.",
   "Delete “{title}”? You can't undo this.": "“{title}” हटवायचे? हे परत आणता येणार नाही.",
   "Edit your scenario": "तुम्ही लिहिलेला प्रसंग बदला",
   "Write your own scenario": "स्वतः एक प्रसंग लिहा",

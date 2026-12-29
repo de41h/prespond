@@ -7,7 +7,7 @@ let words = $state.raw({});
 export const chosen = $state({ language: "en-IN" });
 
 // Text without a translation stays in English.
-export const t = (text, values = {}) => (words[text] ?? text).replace(/\{(\w+)\}/g, (blank, name) => values[name] ?? blank);
+export const t = (text, values = {}) => (words[text] ?? text).replaceAll("'", "’").replace(/\{(\w+)\}/g, (blank, name) => values[name] ?? blank);
 
 export const level = (difficulty) => ({ easy: t("Easy"), medium: t("Medium"), hard: t("Hard") })[difficulty];
 

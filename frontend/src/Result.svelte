@@ -37,8 +37,8 @@
         <div>
           <dt id={key}>{t(label)}</dt>
           <dd>
-            <div class="meter" role="meter" aria-labelledby={key} aria-valuemin="1" aria-valuemax="5" aria-valuenow={grade.checklist[key]}>
-              <div style:transform="scaleX({(grade.checklist[key] - 1) / 4})"></div>
+            <div class={["meter", { low: grade.checklist[key] <= 2 }]} role="meter" aria-labelledby={key} aria-valuemin="1" aria-valuemax="5" aria-valuenow={grade.checklist[key]}>
+              <div style:width="{(grade.checklist[key] - 1) * 25}%"></div>
             </div>
           </dd>
         </div>

@@ -42,7 +42,7 @@
         <li class="row">
           <h2>{one.title}</h2>
           <Difficulty difficulty={one.difficulty} />
-          <button type="button" class="action small" class:plain={one.added} aria-label={one.added ? t("Remove {title}", one) : t("Add {title}", one)} disabled={busy} onclick={() => toggle(one)}>
+          <button type="button" class={["action small", one.added ? "quiet" : "plain"]} aria-label={one.added ? t("Remove {title}", one) : t("Add {title}", one)} disabled={busy} onclick={() => toggle(one)}>
             {one.added ? t("Remove") : t("Add")}
           </button>
         </li>

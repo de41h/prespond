@@ -39,7 +39,7 @@
   "Not graded yet": "এখনও স্কোর হয়নি",
   "{score} out of 100": "100-এর মধ্যে {score}",
   "Load more": "আরও দেখান",
-  "You haven’t taken a call yet. [Pick your first one], and your score will show up here.": "আপনি এখনও কোনও কল ধরেননি। [প্রথম কলটা বেছে নিন], তারপর আপনার স্কোর এখানে দেখা যাবে।",
+  "You haven’t taken a call yet. Pick your first one, and your score will show up here.": "আপনি এখনও কোনও কল ধরেননি। প্রথম কলটা বেছে নিন, তারপর আপনার স্কোর এখানে দেখা যাবে।",
   "Delete “{title}”? You can't undo this.": "“{title}” মুছবেন? এটা আর ফেরানো যাবে না।",
   "Edit your scenario": "আপনার লেখা পরিস্থিতি বদলান",
   "Write your own scenario": "নিজে একটা পরিস্থিতি লিখুন",

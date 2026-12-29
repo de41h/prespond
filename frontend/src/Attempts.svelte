@@ -4,7 +4,6 @@
   import { day, t } from "./i18n.svelte.js";
   import Mark from "./Mark.svelte";
   import Pulse from "./Pulse.svelte";
-  import Say from "./Say.svelte";
   import Skeleton from "./Skeleton.svelte";
 
   let { onproblem } = $props();
@@ -50,7 +49,8 @@
   {:else if calls}
     <div class="empty">
       <Mark />
-      <p><Say text={t("You haven’t taken a call yet. [Pick your first one], and your score will show up here.")} href="#scenarios" /></p>
+      <p>{t("You haven’t taken a call yet. Pick your first one, and your score will show up here.")}</p>
+      <a class="action" href="#scenarios">{t("Take a call")}</a>
     </div>
   {:else if calls === undefined}
     <Skeleton />

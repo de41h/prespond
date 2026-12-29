@@ -2,6 +2,8 @@
   import { CHECKLIST } from "./checklist.js";
   import { t } from "./i18n.svelte.js";
   import { LANGUAGES } from "./languages.js";
+
+  let { action } = $props();
 </script>
 
 <div class="sheet">
@@ -38,6 +40,9 @@
 
   <section>
     <h2>{t("Only practice")}</h2>
-    <p>{t("Prespond is for new call takers, volunteers and anyone who wants to stay calm under pressure. It doesn’t replace official operator training.")}</p>
+    <div>
+      <p>{t("Prespond is for new call takers, volunteers and anyone who wants to stay calm under pressure. It doesn’t replace official operator training.")}</p>
+      {@render action?.()}
+    </div>
   </section>
 </div>

@@ -39,7 +39,7 @@
   "Not graded yet": "ఇంకా స్కోర్ రాలేదు",
   "{score} out of 100": "100 కి {score}",
   "Load more": "మరిన్ని చూపించు",
-  "You haven’t taken a call yet. [Pick your first one], and your score will show up here.": "మీరు ఇంకా ఏ కాల్ తీసుకోలేదు. [మీ మొదటి కాల్ ఎంచుకోండి], మీ స్కోర్ ఇక్కడ కనిపిస్తుంది.",
+  "You haven’t taken a call yet. Pick your first one, and your score will show up here.": "మీరు ఇంకా ఏ కాల్ తీసుకోలేదు. మీ మొదటి కాల్ ఎంచుకోండి, మీ స్కోర్ ఇక్కడ కనిపిస్తుంది.",
   "Delete “{title}”? You can't undo this.": "“{title}” తొలగించాలా? దీన్ని తిరిగి తీసుకురాలేరు.",
   "Edit your scenario": "మీ సన్నివేశాన్ని మార్చండి",
   "Write your own scenario": "మీ సొంత సన్నివేశం రాయండి",

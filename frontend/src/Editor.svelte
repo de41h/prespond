@@ -74,7 +74,7 @@
     </label>
     <p class="note" id="prompt-hint">{t("Say who is calling, their first words, where they are, what happened, who is hurt and what changes. Make up every name, number and address.")}</p>
     <label class="pick">
-      <input type="checkbox" name="shared" bind:checked={() => !draft.private, (shared) => (draft.private = !shared)} />
+      <input type="checkbox" name="shared" bind:checked={() => draft.private === false, (shared) => (draft.private = !shared)} />
       <span>{t("Share in the marketplace")}<small>{t("Anyone signed in can play it, and can read what you wrote after they finish.")}</small></span>
     </label>
     <p class="problem" role="alert">{t(problem)}</p>
