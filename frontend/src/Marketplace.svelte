@@ -1,11 +1,11 @@
 <script>
   import { onMount } from "svelte";
   import { api, every } from "./api.js";
+  import Difficulty from "./Difficulty.svelte";
   import Editor from "./Editor.svelte";
   import { t } from "./i18n.svelte.js";
   import Mark from "./Mark.svelte";
   import Skeleton from "./Skeleton.svelte";
-  import Stars from "./Stars.svelte";
 
   let { user, onproblem } = $props();
 
@@ -37,13 +37,11 @@
 
 <div class="desk">
   {#if scenarios?.length}
-    <ul class="cards">
+    <ul class="list shared">
       {#each scenarios as one}
-        <li class={{ added: one.added }}>
-          <div>
-            <h2>{one.title}</h2>
-            <Stars difficulty={one.difficulty} />
-          </div>
+        <li class="row">
+          <h2>{one.title}</h2>
+          <Difficulty difficulty={one.difficulty} />
           <button type="button" class="action small" class:plain={one.added} aria-label={one.added ? t("Remove {title}", one) : t("Add {title}", one)} disabled={busy} onclick={() => toggle(one)}>
             {one.added ? t("Remove") : t("Add")}
           </button>
@@ -58,7 +56,7 @@
       <button type="button" class="action" onclick={() => editor.open()}>{t("Write your own scenario")}</button>
     </div>
   {:else if scenarios === undefined}
-    <Skeleton cards />
+    <Skeleton />
   {/if}
 </div>
 

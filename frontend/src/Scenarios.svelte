@@ -2,10 +2,11 @@
   import { onMount } from "svelte";
   import { api, every } from "./api.js";
   import Editor from "./Editor.svelte";
+  import Difficulty from "./Difficulty.svelte";
   import { level, t } from "./i18n.svelte.js";
   import Language from "./Language.svelte";
   import Skeleton from "./Skeleton.svelte";
-  import Stars from "./Stars.svelte";
+  import Pulse from "./Pulse.svelte";
 
   let { user, busy, scenario = $bindable(), onring, onproblem } = $props();
 
@@ -58,16 +59,16 @@
     <div class="scenarios">
       <div class="filters">
         {#each FILTERS as [name, label] (name)}
-          <button type="button" class={["action small", { plain: name !== current }]} aria-pressed={name === current} onclick={() => (filter = name)}>{label}</button>
+          <button type="button" class="filter" aria-pressed={name === current} onclick={() => (filter = name)}>{label}</button>
         {/each}
-        <button type="button" class="action" onclick={() => editor.open()}>{t("Write your own scenario")}</button>
+        <button type="button" class="action small plain" onclick={() => editor.open()}>{t("Write your own scenario")}</button>
       </div>
       {#if scenarios === undefined}
         <Skeleton />
       {:else}
         <div class="list" role="radiogroup" aria-label={t("Scenarios")}>
           {#if current === "all"}
-            <div class="row">
+            <div class="row choice">
               <label class="pick">
                 <input type="radio" name="scenario" value="" bind:group={scenario} />
                 <span>{t("Random")}</span>
@@ -75,15 +76,15 @@
             </div>
           {/if}
           {#each found as one (one.slug)}
-            <div class="row">
+            <div class="row choice">
               <label class="pick">
-                <input type="radio" name="scenario" value={one.slug} bind:group={scenario} aria-describedby="stars-{one.slug}" />
+                <input type="radio" name="scenario" value={one.slug} bind:group={scenario} aria-describedby="difficulty-{one.slug}" />
                 <span>{title(one)}{#if one.user_id === user.id && !one.private}<small>{t("Shared")}</small>{/if}</span>
               </label>
               {#if one.user_id === user.id}
-                <button type="button" class="action tiny plain" aria-label={t("Edit {title}", one)} onclick={() => edit(one.slug)}>{t("Edit")}</button>
+                <button type="button" class="action small plain" aria-label={t("Edit {title}", one)} onclick={() => edit(one.slug)}>{t("Edit")}</button>
               {/if}
-              <Stars difficulty={one.difficulty} id="stars-{one.slug}" />
+              <Difficulty difficulty={one.difficulty} id="difficulty-{one.slug}" />
             </div>
           {/each}
         </div>
@@ -91,25 +92,28 @@
     </div>
 
     <div class="dock">
-      <div class="picked">
-        <h2>{picked ? title(picked) : t("Random")}</h2>
-        {#if picked}<Stars difficulty={picked.difficulty} />{/if}
+      <Pulse screen="result" score={{ easy: 75, medium: 45, hard: 0 }[picked?.difficulty] ?? 60} />
+      <div class="set">
+        <div class="picked">
+          <h2>{picked ? title(picked) : t("Random")}</h2>
+          {#if picked}<Difficulty difficulty={picked.difficulty} />{/if}
+        </div>
+        <Language />
+        <button class="action" disabled={busy}>{t("Ring me")}</button>
+        <p class="stats" role="status">
+          {#if scenario}
+            {#await api(`/scenarios/${scenario}`) then { players, average_score }}
+              {#if players}
+                {players === 1
+                  ? t("1 person has finished this call, scoring {average_score} on average.", { average_score })
+                  : t("{players} people have finished this call, scoring {average_score} on average.", { players, average_score })}
+              {:else}
+                {t("Nobody has finished this call yet.")}
+              {/if}
+            {:catch}{/await}
+          {/if}
+        </p>
       </div>
-      <Language label={t("Language:")} />
-      <button class="action" disabled={busy}>{t("Ring me")}</button>
-      <p class="stats" role="status">
-        {#if scenario}
-          {#await api(`/scenarios/${scenario}`) then { players, average_score }}
-            {#if players}
-              {players === 1
-                ? t("1 person has finished this call, scoring {average_score} on average.", { average_score })
-                : t("{players} people have finished this call, scoring {average_score} on average.", { players, average_score })}
-            {:else}
-              {t("Nobody has finished this call yet.")}
-            {/if}
-          {:catch}{/await}
-        {/if}
-      </p>
     </div>
   </form>
 </div>

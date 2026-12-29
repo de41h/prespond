@@ -9,8 +9,8 @@
   let height = $state(0);
   let panicked = $state("");
   let calm = $state("");
-  const step = $derived(Math.max(24, height * 0.34));
-  const stroke = $derived(height * 0.1);
+  const step = $derived(Math.max(24, height * 0.3));
+  const stroke = $derived(Math.max(2.5, height * 0.055));
 
   let points = [];
   let drift = 0;
@@ -39,18 +39,18 @@
     if (screen === "call") return { y: 0, curve: 0.5 };
     if (screen === "ringing") return { y: side(i) * shake * Math.cos(now / 30), curve: 0 };
     if (screen === "grading") return { y: side(i) * (0.4 + 0.35 * Math.sin(now / 260 - i * 0.7)), curve: 0.5 };
-    const at = i / (points.length - 1);
+    const at = Math.min(0.999, Math.max(0, ((i - 0.5) * step) / width));
     if (screen === "home") {
       const settled = at * at * (3 - 2 * at);
       const swell = 1 + 0.12 * Math.sin(now / 900 - i * 0.6);
-      return { y: side(i) * swell * (JAGGED[i % JAGGED.length] * 0.88 * (1 - settled) + 0.3 * settled), curve: at < 0.4 ? 0.24 : 0.36 + 0.14 * settled };
+      return { y: side(i) * swell * (JAGGED[i % JAGGED.length] * 0.88 * (1 - settled) + 0.3 * settled), curve: at < 0.4 ? 0 : 0.5 };
     }
     if (at < panic) return { y: side(i) * JAGGED[i % JAGGED.length], curve: 0 };
     return { y: side(i) * (0.7 - 0.5 * at), curve: 0.5 };
   }
 
   function draw() {
-    const place = ({ y }, i) => [(i - 0.5 - drift) * step, height / 2 + (y * (height - stroke)) / 2];
+    const place = ({ y }, i) => [(i - 0.5 - drift) * step, height / 2 + y * height * 0.36];
     panicked = calm = "";
     for (let i = 1; i < points.length; i++) {
       const [before, point] = [points[i - 1], points[i]];
@@ -90,7 +90,7 @@
         shake *= Math.exp(-passed / 180);
         points.forEach((point, i) => {
           const goal = aim(i, now, panic);
-          if (Math.abs(goal.y - point.y) > 0.002) moving = true;
+          if (Math.abs(goal.y - point.y) + Math.abs(goal.curve - point.curve) > 0.002) moving = true;
           point.y += (goal.y - point.y) * ease;
           point.curve += (goal.curve - point.curve) * ease;
         });

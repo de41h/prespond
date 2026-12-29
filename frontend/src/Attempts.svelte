@@ -3,6 +3,7 @@
   import { api } from "./api.js";
   import { day, t } from "./i18n.svelte.js";
   import Mark from "./Mark.svelte";
+  import Pulse from "./Pulse.svelte";
   import Say from "./Say.svelte";
   import Skeleton from "./Skeleton.svelte";
 
@@ -28,16 +29,19 @@
 
 <div class="desk">
   {#if calls?.length}
-    <ul class="cards">
+    <ul class="list calls">
       {#each calls as { id, title, created_at, score }}
         <li>
-          <a href="#{id}">
-            <div>
-              <h2>{t(title)}</h2>
-              <time datetime={created_at}>{day(created_at, { day: "numeric", month: "short" })}</time>
-            </div>
-            <span class="visually-hidden">{score === null ? t("Not graded yet") : t("{score} out of 100", { score })}</span>
-            <b aria-hidden="true">{score ?? "–"}</b>
+          <a class="row" href="#{id}">
+            <h2>{t(title)}</h2>
+            <time datetime={created_at}>{day(created_at, { day: "numeric", month: "short" })}</time>
+            {#if score === null}
+              <small>{t("Not graded yet")}</small>
+            {:else}
+              <Pulse screen="result" {score} />
+              <span class="visually-hidden">{t("{score} out of 100", { score })}</span>
+              <b aria-hidden="true">{score}</b>
+            {/if}
           </a>
         </li>
       {/each}
@@ -49,6 +53,6 @@
       <p><Say text={t("You haven’t taken a call yet. [Pick your first one], and your score will show up here.")} href="#scenarios" /></p>
     </div>
   {:else if calls === undefined}
-    <Skeleton cards />
+    <Skeleton />
   {/if}
 </div>

@@ -17,6 +17,7 @@ const SCRIPTS = {
 
 export default defineConfig({
   integrations: [svelte()],
+  devToolbar: { enabled: false },
   fonts: Object.entries(SCRIPTS).map(([script, subset]) => ({
     provider: fontProviders.google(),
     name: `Anek ${script}`,

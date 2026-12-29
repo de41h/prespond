@@ -6,7 +6,6 @@
   import { fly } from "svelte/transition";
   import { api, grade } from "./api.js";
   import Attempts from "./Attempts.svelte";
-  import Face from "./Face.svelte";
   import Home from "./Home.svelte";
   import { chosen, restoreLanguage, t } from "./i18n.svelte.js";
   import { keyName } from "./keys.js";
@@ -274,7 +273,7 @@
         {#if screen === "welcome"}
           <Welcome bind:step ondone={getStarted} />
         {:else if screen === "home"}
-          <h1 tabindex="-1">{t("Take the 112 call before it’s real.")}</h1>
+          <h1 tabindex="-1">{t("Take the 112 call before it’s real")}</h1>
           {#if user === null}
             <a class="action" href="/api/auth/google">{t("Sign in with Google")}</a>
             <p class="note">{t("Google only confirms it’s you, so your practice calls stay yours. We never see your name or email.")}</p>
@@ -285,7 +284,7 @@
           {/if}
           {@render alert()}
         {:else if screen === "ringing"}
-          <h1 tabindex="-1">{t("112 is ringing.")}</h1>
+          <h1 tabindex="-1">{t("112 is ringing")}</h1>
           <p class="lead">{t("Your microphone turns on when you answer.")}</p>
           <div class="choices">
             <button type="button" class="action" onclick={answer} disabled={busy}>{t("Answer")}</button>
@@ -295,7 +294,7 @@
         {:else if screen === "call"}
           <h1 class="visually-hidden" tabindex="-1">{t("On the call")}</h1>
         {:else if screen === "grading"}
-          <h1 tabindex="-1">{t("Going back over your call.")}</h1>
+          <h1 tabindex="-1">{t("Going back over your call")}</h1>
           {#if problem}
             <div class="choices">
               <button type="button" class="action" onclick={() => showGrade(attemptId)}>{t("Grade it again")}</button>
@@ -338,8 +337,7 @@
       <div class="talk">
         <div class="lines" role="log" lang={chosen.language}>
           {#each turns.slice(-3) as said (said.id)}
-            <p class={said.who} in:fly={{ y: 24, ...easy(400) }} animate:flip={easy(400)}>
-              <Face who={said.who} />
+            <p class={["said", said.who]} in:fly={{ y: 24, ...easy(400) }} animate:flip={easy(400)}>
               <span>{said.who === "you" ? t("You") : t("Caller")}</span>
               {said.text}
             </p>
@@ -347,7 +345,7 @@
             <p class="caller">{t("Connecting…")}</p>
           {/each}
         </div>
-        <div class="choices controls">
+        <div class="choices">
           {#if user.settings.push_to_talk}
             <button type="button" class={["action hold", { plain: !talking }]} aria-pressed={talking} onpointerdown={() => talk(true)} oncontextmenu={(event) => event.preventDefault()}>{t("Hold to talk")}<span class="key">({keyName(user.settings.talk_key)})</span></button>
           {/if}

@@ -15,12 +15,10 @@
 </script>
 
 <nav class="tabs" aria-label={t("Main")}>
+  <b class="wordmark"><Mark /> Prespond</b>
   {#each TABS as [name, label, icon] (name)}
     <a href="#{name}" aria-current={name === current ? "page" : undefined}>
-      <i>
-        {#if name === "home"}<Mark />{/if}
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
-      </i>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
       <span>{label}</span>
     </a>
   {/each}

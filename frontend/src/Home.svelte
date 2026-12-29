@@ -5,7 +5,7 @@
 </script>
 
 <div class="sheet">
-  <section class="wide">
+  <section>
     <h2>{t("How a call goes")}</h2>
     <ol class="steps">
       <li><h3>{t("It rings")}</h3><p>{t("Pick an emergency, from a stray dog bite to a crash on the highway, or let Prespond surprise you.")}</p></li>
@@ -14,12 +14,14 @@
     </ol>
   </section>
 
-  <section class="tall">
+  <section>
     <h2>{t("What you’re graded on")}</h2>
-    <ul class="graded">
-      {#each Object.values(CHECKLIST) as label}<li>{t(label)}</li>{/each}
-    </ul>
-    <p>{t("First aid advice is checked against published guidance. Unsafe advice caps your score.")}</p>
+    <div>
+      <ul class="graded">
+        {#each Object.values(CHECKLIST) as label}<li>{t(label)}</li>{/each}
+      </ul>
+      <p class="note">{t("First aid advice is checked against published guidance. Unsafe advice caps your score.")}</p>
+    </div>
   </section>
 
   <section>
@@ -29,12 +31,12 @@
     </ul>
   </section>
 
-  <section class="ruby">
+  <section>
     <h2>{t("Add your own emergencies")}</h2>
     <p>{t("Write a scenario and keep it to yourself, or share it in the marketplace for others to add to theirs.")}</p>
   </section>
 
-  <section class="half">
+  <section>
     <h2>{t("Only practice")}</h2>
     <p>{t("Prespond is for new call takers, volunteers and anyone who wants to stay calm under pressure. It doesn’t replace official operator training.")}</p>
   </section>

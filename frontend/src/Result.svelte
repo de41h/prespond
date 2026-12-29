@@ -1,6 +1,5 @@
 <script>
   import { CHECKLIST } from "./checklist.js";
-  import Face from "./Face.svelte";
   import { t } from "./i18n.svelte.js";
 
   let { attempt } = $props();
@@ -52,7 +51,7 @@
     <details>
       <summary>{t("Read the whole call")}</summary>
       {#each transcript.messages as { role, content }}
-        <p class={role === "user" ? "you" : "caller"}><Face who={role === "user" ? "you" : "caller"} /><span>{role === "user" ? t("You") : t("Caller")}</span> {content}</p>
+        <p class={["said", { caller: role !== "user" }]}><span>{role === "user" ? t("You") : t("Caller")}</span> {content}</p>
       {/each}
     </details>
     <details>
